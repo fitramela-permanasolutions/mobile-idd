@@ -1,0 +1,34 @@
+import React from 'react';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useAuthStore } from '../store/useAuthStore';
+import { LoginScreen } from '../screens/auth/LoginScreen';
+import { TabNavigator } from './TabNavigator';
+import { ProjectDetailScreen } from '../screens/projects/ProjectDetailScreen';
+import { TaskDetailScreen } from '../screens/tasks/TaskDetailScreen';
+import { AttendanceHistoryScreen } from '../screens/attendance/AttendanceHistoryScreen';
+import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
+import { ProfileScreen } from '../screens/settings/ProfileScreen';
+import { RootStackParamList } from '../types/index';
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+
+export const RootNavigator = () => {
+  const { isAuthenticated } = useAuthStore();
+
+  return (
+    <Stack.Navigator screenOptions={{ headerShown: false }}>
+      {!isAuthenticated ? (
+        <Stack.Screen name="Auth" component={LoginScreen} />
+      ) : (
+        <>
+          <Stack.Screen name="Main" component={TabNavigator} />
+          <Stack.Screen name="ProjectDetail" component={ProjectDetailScreen} />
+          <Stack.Screen name="TaskDetail" component={TaskDetailScreen} />
+          <Stack.Screen name="AttendanceHistory" component={AttendanceHistoryScreen} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} />
+          <Stack.Screen name="Profile" component={ProfileScreen} />
+        </>
+      )}
+    </Stack.Navigator>
+  );
+};
