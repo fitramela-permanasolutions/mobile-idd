@@ -5,18 +5,21 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/useAuthStore';
+import { usePlatformStore } from './src/store/usePlatformStore';
 
 export default function App() {
   const { isLoading, loadStoredAuth } = useAuthStore();
+  const { settings, fetchPlatformSettings } = usePlatformStore();
 
   useEffect(() => {
     loadStoredAuth();
-  }, [loadStoredAuth]);
+    fetchPlatformSettings();
+  }, [loadStoredAuth, fetchPlatformSettings]);
 
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={settings.primary_color || '#00628d'} />
       </View>
     );
   }

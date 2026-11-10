@@ -17,6 +17,7 @@ import { Button } from '../../components/Button';
 import { Input } from '../../components/Input';
 import { Badge } from '../../components/Badge';
 import { useAttendanceStore } from '../../store/useAttendanceStore';
+import { usePlatformStore } from '../../store/usePlatformStore';
 import { getCurrentCoordinates, LocationResult } from '../../utils/location';
 import { formatTime } from '../../utils/formatDate';
 import { useNavigation } from '@react-navigation/native';
@@ -25,6 +26,8 @@ export const ClockInScreen = () => {
   const navigation = useNavigation<any>();
   const { isClockedIn, activeAttendance, clockIn, clockOut, isLoading, error, clearError } =
     useAttendanceStore();
+  const { settings } = usePlatformStore();
+  const primaryColor = settings.primary_color || '#00628d';
 
   const [location, setLocation] = useState<LocationResult | null>(null);
   const [loadingLoc, setLoadingLoc] = useState(true);
@@ -136,17 +139,17 @@ export const ClockInScreen = () => {
         <Card style={styles.sectionCard}>
           <View style={styles.cardHeader}>
             <View style={styles.cardHeaderLeft}>
-              <Ionicons name="location" size={20} color="#2563eb" />
+              <Ionicons name="location" size={20} color={primaryColor} />
               <Text style={styles.cardTitle}>Koordinat GPS Presensi</Text>
             </View>
             <TouchableOpacity onPress={fetchLocation} style={styles.refreshBtn}>
               <Ionicons
                 name="refresh-outline"
                 size={18}
-                color="#2563eb"
+                color={primaryColor}
                 style={loadingLoc ? { opacity: 0.5 } : null}
               />
-              <Text style={styles.refreshText}>{loadingLoc ? 'Mendeteksi...' : 'Refresh'}</Text>
+              <Text style={[styles.refreshText, { color: primaryColor }]}>{loadingLoc ? 'Mendeteksi...' : 'Refresh'}</Text>
             </TouchableOpacity>
           </View>
 
@@ -236,8 +239,8 @@ export const ClockInScreen = () => {
           style={styles.historyLink}
           onPress={() => navigation.navigate('AttendanceHistory')}
         >
-          <Ionicons name="time-outline" size={18} color="#2563eb" />
-          <Text style={styles.historyLinkText}>Lihat Riwayat Presensi Saya</Text>
+          <Ionicons name="time-outline" size={18} color={primaryColor} />
+          <Text style={[styles.historyLinkText, { color: primaryColor }]}>Lihat Riwayat Presensi Saya</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

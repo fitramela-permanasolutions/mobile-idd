@@ -8,15 +8,18 @@ import { TasksScreen } from '../screens/tasks/TasksScreen';
 import { FilesScreen } from '../screens/files/FilesScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { BottomTabParamList } from '../types/index';
+import { usePlatformStore } from '../store/usePlatformStore';
 
 const Tab = createBottomTabNavigator<BottomTabParamList>();
 
 export const TabNavigator = () => {
+  const primaryColor = usePlatformStore((s) => s.settings.primary_color) || '#00628d';
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: '#2563eb',
+        tabBarActiveTintColor: primaryColor,
         tabBarInactiveTintColor: '#94a3b8',
         tabBarStyle: {
           backgroundColor: '#ffffff',

@@ -20,9 +20,12 @@ import { Task, TaskStatus } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePlatformStore } from '../../store/usePlatformStore';
 
 export const TasksScreen = () => {
   const navigation = useNavigation<any>();
+  const { settings } = usePlatformStore();
+  const primaryColor = settings.primary_color || '#00628d';
   const [tasks, setTasks] = useState<Task[]>([]);
   const [statuses, setStatuses] = useState<TaskStatus[]>([]);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
@@ -99,7 +102,10 @@ export const TasksScreen = () => {
       <View style={styles.controlBar}>
         <View style={styles.viewToggleGroup}>
           <TouchableOpacity
-            style={[styles.toggleBtn, viewMode === 'kanban' && styles.toggleBtnActive]}
+            style={[
+              styles.toggleBtn,
+              viewMode === 'kanban' && { backgroundColor: primaryColor },
+            ]}
             onPress={() => setViewMode('kanban')}
           >
             <Ionicons
@@ -118,7 +124,10 @@ export const TasksScreen = () => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.toggleBtn, viewMode === 'list' && styles.toggleBtnActive]}
+            style={[
+              styles.toggleBtn,
+              viewMode === 'list' && { backgroundColor: primaryColor },
+            ]}
             onPress={() => setViewMode('list')}
           >
             <Ionicons
@@ -144,12 +153,12 @@ export const TasksScreen = () => {
           <Ionicons
             name={onlyMyTasks ? 'person' : 'people-outline'}
             size={16}
-            color={onlyMyTasks ? '#2563eb' : '#64748b'}
+            color={onlyMyTasks ? primaryColor : '#64748b'}
           />
           <Text
             style={[
               styles.myTasksText,
-              onlyMyTasks && styles.myTasksTextActive,
+              onlyMyTasks && { color: primaryColor },
             ]}
           >
             {onlyMyTasks ? 'Tugas Saya' : 'Semua Tim'}
@@ -159,7 +168,7 @@ export const TasksScreen = () => {
 
       {isLoading ? (
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#2563eb" />
+          <ActivityIndicator size="large" color={primaryColor} />
         </View>
       ) : viewMode === 'kanban' ? (
         /* KANBAN VIEW */
@@ -201,7 +210,7 @@ export const TasksScreen = () => {
 
                         <View style={styles.kanbanFooter}>
                           <View style={styles.kanbanAssignee}>
-                            <View style={styles.smallAvatar}>
+                            <View style={[styles.smallAvatar, { backgroundColor: primaryColor }]}>
                               <Text style={styles.smallAvatarText}>
                                 {task.assigned_to_name.charAt(0)}
                               </Text>
@@ -215,7 +224,7 @@ export const TasksScreen = () => {
                             style={styles.moveBtn}
                             onPress={() => handleQuickStatusChange(task.id, task.status_id)}
                           >
-                            <Ionicons name="arrow-forward-circle" size={20} color="#2563eb" />
+                            <Ionicons name="arrow-forward-circle" size={20} color={primaryColor} />
                           </TouchableOpacity>
                         </View>
                       </Card>

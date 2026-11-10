@@ -7,10 +7,12 @@ import {
   RefreshControl,
   TouchableOpacity,
   SafeAreaView,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAttendanceStore } from '../../store/useAttendanceStore';
+import { usePlatformStore } from '../../store/usePlatformStore';
 import { StatCard } from '../../components/StatCard';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
@@ -24,16 +26,19 @@ export const DashboardScreen = () => {
   const navigation = useNavigation<any>();
   const { user } = useAuthStore();
   const { isClockedIn, activeAttendance, checkStatus } = useAttendanceStore();
+  const { settings, fetchPlatformSettings } = usePlatformStore();
+
+  const primaryColor = settings.primary_color || '#00628d';
 
   const [refreshing, setRefreshing] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeProjects, setActiveProjects] = useState<Project[]>([]);
   const [myTasks, setMyTasks] = useState<Task[]>([]);
-  const [loadingData, setLoadingData] = useState(true);
+  const [iconError, setIconError] = useState(false);
 
   const loadDashboardData = useCallback(async () => {
     try {
-      await checkStatus();
+      await Promise.all([checkStatus(), fetchPlatformSettings()]);
 
       const [projectsRes, tasksRes, notifRes]: any = await Promise.all([
         api.getProjects({ status: 'open' }),
@@ -46,10 +51,8 @@ export const DashboardScreen = () => {
       if (notifRes?.data) setUnreadNotifications(notifRes.data.unread_count || 0);
     } catch {
       // Continue with available state
-    } finally {
-      setLoadingData(false);
     }
-  }, [checkStatus]);
+  }, [checkStatus, fetchPlatformSettings]);
 
   useEffect(() => {
     loadDashboardData();
@@ -63,11 +66,32 @@ export const DashboardScreen = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* Top Bar Header */}
+      {/* Top Bar Header with Dynamic Platform Logo & App Title */}
       <View style={styles.topBar}>
-        <View>
-          <Text style={styles.greeting}>Halo, {user?.first_name || 'Rekan'} 👋</Text>
-          <Text style={styles.jobTitle}>{user?.job_title || 'PrimeTeam Member'}</Text>
+        <View style={styles.topBarLeft}>
+          {settings.favicon_url && !iconError ? (
+            <Image
+              source={{ uri: settings.favicon_url }}
+              style={styles.platformIcon}
+              resizeMode="contain"
+              onError={() => setIconError(true)}
+            />
+          ) : (
+            <View style={[styles.platformIconFallback, { backgroundColor: primaryColor }]}>
+              <Ionicons name="layers" size={20} color="#ffffff" />
+            </View>
+          )}
+          <View>
+            <Text style={[styles.platformTag, { color: primaryColor }]} numberOfLines={1}>
+              {settings.app_title}
+            </Text>
+            <Text style={styles.greeting} numberOfLines={1}>
+              Halo, {user?.first_name?.trim() || 'Rekan'} 👋
+            </Text>
+            <Text style={styles.jobTitle} numberOfLines={1}>
+              {user?.job_title || settings.footer_copyright_text}
+            </Text>
+          </View>
         </View>
 
         <TouchableOpacity
@@ -88,7 +112,7 @@ export const DashboardScreen = () => {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {/* Attendance Action Widget */}
-        <Card style={styles.attendanceCard}>
+        <Card style={[styles.attendanceCard, { borderTopWidth: 4, borderTopColor: primaryColor }]}>
           <View style={styles.attendanceHeader}>
             <View>
               <Text style={styles.widgetSub}>STATUS KEHADIRAN HARI INI</Text>
@@ -117,7 +141,7 @@ export const DashboardScreen = () => {
 
           <Button
             title={isClockedIn ? 'Presensi Pulang (Clock Out)' : 'Presensi Masuk Sekarang'}
-            variant={isClockedIn ? 'danger' : 'success'}
+            variant={isClockedIn ? 'danger' : 'primary'}
             onPress={() => navigation.navigate('ClockIn')}
             icon={
               <Ionicons
@@ -136,7 +160,7 @@ export const DashboardScreen = () => {
             title="Projects Aktif"
             value={activeProjects.length}
             icon="briefcase-outline"
-            color="#2563eb"
+            color={primaryColor}
           />
           <StatCard
             title="Tugas Saya"
@@ -156,7 +180,7 @@ export const DashboardScreen = () => {
             onPress={() => navigation.navigate('ClockIn')}
           >
             <View style={[styles.shortcutIcon, { backgroundColor: '#eff6ff' }]}>
-              <Ionicons name="location-outline" size={24} color="#2563eb" />
+              <Ionicons name="location-outline" size={24} color={primaryColor} />
             </View>
             <Text style={styles.shortcutLabel}>Presensi GPS</Text>
           </TouchableOpacity>
@@ -196,7 +220,7 @@ export const DashboardScreen = () => {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Tugas Perlu Dikerjakan</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Tasks')}>
-            <Text style={styles.seeAllText}>Lihat Semua</Text>
+            <Text style={[styles.seeAllText, { color: primaryColor }]}>Lihat Semua</Text>
           </TouchableOpacity>
         </View>
 
@@ -230,7 +254,7 @@ export const DashboardScreen = () => {
         <View style={[styles.sectionHeader, { marginTop: 12 }]}>
           <Text style={styles.sectionTitle}>Project Berjalan</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Projects')}>
-            <Text style={styles.seeAllText}>Lihat Semua</Text>
+            <Text style={[styles.seeAllText, { color: primaryColor }]}>Lihat Semua</Text>
           </TouchableOpacity>
         </View>
 
@@ -238,17 +262,26 @@ export const DashboardScreen = () => {
           <Card
             key={project.id}
             style={styles.projectCard}
-            onPress={() => navigation.navigate('ProjectDetail', { projectId: project.id, title: project.title })}
+            onPress={() =>
+              navigation.navigate('ProjectDetail', { projectId: project.id, title: project.title })
+            }
           >
             <View style={styles.projectCardHeader}>
               <Text style={styles.projectName}>{project.title}</Text>
               <Text style={styles.projectClient}>{project.client_name}</Text>
             </View>
             <View style={styles.progressBarBg}>
-              <View style={[styles.progressBarFill, { width: `${project.progress}%` }]} />
+              <View
+                style={[
+                  styles.progressBarFill,
+                  { width: `${project.progress}%`, backgroundColor: primaryColor },
+                ]}
+              />
             </View>
             <View style={styles.projectFooter}>
-              <Text style={styles.progressText}>{project.progress}% Selesai</Text>
+              <Text style={[styles.progressText, { color: primaryColor }]}>
+                {project.progress}% Selesai
+              </Text>
               <Text style={styles.taskCountText}>
                 {project.completed_tasks}/{project.total_tasks} Tugas
               </Text>
@@ -276,15 +309,41 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
   },
+  topBarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 12,
+  },
+  platformIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    marginRight: 12,
+  },
+  platformIconFallback: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    marginRight: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  platformTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
   greeting: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
     color: '#0f172a',
   },
   jobTitle: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#64748b',
-    marginTop: 2,
+    marginTop: 1,
   },
   notifBtn: {
     padding: 8,
@@ -334,34 +393,34 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '700',
     color: '#0f172a',
-    marginTop: 2,
+    marginTop: 3,
   },
   activeTimeBox: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#ecfdf5',
-    padding: 10,
-    borderRadius: 10,
+    padding: 12,
+    borderRadius: 12,
     marginBottom: 14,
   },
   activeTimeText: {
-    fontSize: 13,
+    marginLeft: 8,
     color: '#065f46',
     fontWeight: '600',
-    marginLeft: 8,
+    fontSize: 14,
   },
   idleText: {
     fontSize: 13,
     color: '#64748b',
     marginBottom: 14,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   clockActionBtn: {
-    borderRadius: 12,
+    marginTop: 4,
   },
   statsRow: {
     flexDirection: 'row',
-    marginHorizontal: -4,
+    justifyContent: 'space-between',
     marginBottom: 20,
   },
   sectionHeader: {
@@ -371,14 +430,14 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0f172a',
   },
   seeAllText: {
     fontSize: 13,
+    color: '#00628d',
     fontWeight: '600',
-    color: '#2563eb',
   },
   shortcutRow: {
     flexDirection: 'row',
@@ -387,7 +446,7 @@ const styles = StyleSheet.create({
   },
   shortcutItem: {
     alignItems: 'center',
-    flex: 1,
+    width: '23%',
   },
   shortcutIcon: {
     width: 54,
@@ -400,10 +459,18 @@ const styles = StyleSheet.create({
   shortcutLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: '#334155',
+    textAlign: 'center',
+  },
+  emptyCard: {
+    alignItems: 'center',
+    padding: 20,
+  },
+  emptyCardText: {
+    color: '#94a3b8',
+    fontSize: 13,
   },
   taskCard: {
-    padding: 14,
     marginBottom: 10,
   },
   taskCardHeader: {
@@ -419,30 +486,21 @@ const styles = StyleSheet.create({
   },
   taskTitle: {
     fontSize: 15,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 6,
+    fontWeight: '600',
+    color: '#1e293b',
   },
   taskFooter: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 8,
   },
   taskDeadline: {
     fontSize: 12,
     color: '#64748b',
     marginLeft: 6,
   },
-  emptyCard: {
-    padding: 20,
-    alignItems: 'center',
-  },
-  emptyCardText: {
-    fontSize: 13,
-    color: '#94a3b8',
-  },
   projectCard: {
-    padding: 14,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   projectCardHeader: {
     marginBottom: 10,
@@ -458,16 +516,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   progressBarBg: {
-    height: 6,
+    height: 8,
     backgroundColor: '#e2e8f0',
-    borderRadius: 3,
+    borderRadius: 4,
     overflow: 'hidden',
     marginBottom: 8,
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#2563eb',
-    borderRadius: 3,
+    backgroundColor: '#00628d',
+    borderRadius: 4,
   },
   projectFooter: {
     flexDirection: 'row',
@@ -476,7 +534,7 @@ const styles = StyleSheet.create({
   progressText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#2563eb',
+    color: '#00628d',
   },
   taskCountText: {
     fontSize: 12,

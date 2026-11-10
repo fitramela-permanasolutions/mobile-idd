@@ -114,6 +114,11 @@ export interface DocumentFile {
   id: number;
   file_name: string;
   original_name: string;
+  file_id?: string | null;
+  service_type?: 'google' | 'local';
+  is_image?: boolean;
+  preview_url?: string | null;
+  download_url?: string | null;
   description?: string | null;
   file_size: number;
   file_size_formatted: string;

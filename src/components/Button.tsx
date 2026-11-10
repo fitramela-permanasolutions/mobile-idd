@@ -8,6 +8,7 @@ import {
   TextStyle,
   StyleProp,
 } from 'react-native';
+import { usePlatformStore } from '../store/usePlatformStore';
 
 interface ButtonProps {
   title: string;
@@ -32,7 +33,9 @@ export const Button: React.FC<ButtonProps> = ({
   textStyle,
   icon,
 }) => {
-  const getVariantStyle = () => {
+  const primaryColor = usePlatformStore((s) => s.settings.primary_color) || '#00628d';
+
+  const getVariantStyle = (): StyleProp<ViewStyle> => {
     switch (variant) {
       case 'secondary':
         return styles.secondary;
@@ -41,17 +44,17 @@ export const Button: React.FC<ButtonProps> = ({
       case 'success':
         return styles.success;
       case 'outline':
-        return styles.outline;
+        return [styles.outline, { borderColor: primaryColor }];
       case 'primary':
       default:
-        return styles.primary;
+        return { backgroundColor: primaryColor };
     }
   };
 
-  const getTextStyle = () => {
+  const getTextStyle = (): StyleProp<TextStyle> => {
     switch (variant) {
       case 'outline':
-        return styles.textOutline;
+        return [styles.textOutline, { color: primaryColor }];
       default:
         return styles.textDefault;
     }
@@ -83,7 +86,7 @@ export const Button: React.FC<ButtonProps> = ({
       ]}
     >
       {isLoading ? (
-        <ActivityIndicator color={variant === 'outline' ? '#2563eb' : '#ffffff'} size="small" />
+        <ActivityIndicator color={variant === 'outline' ? primaryColor : '#ffffff'} size="small" />
       ) : (
         <>
           {icon}
@@ -103,9 +106,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 12,
   },
-  primary: {
-    backgroundColor: '#2563eb',
-  },
   secondary: {
     backgroundColor: '#0f172a',
   },
@@ -118,22 +118,22 @@ const styles = StyleSheet.create({
   outline: {
     backgroundColor: 'transparent',
     borderWidth: 1.5,
-    borderColor: '#2563eb',
+    borderColor: '#00628d',
   },
   small: {
     paddingVertical: 8,
     paddingHorizontal: 14,
   },
   medium: {
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 20,
   },
   large: {
-    paddingVertical: 18,
+    paddingVertical: 15,
     paddingHorizontal: 24,
   },
   disabled: {
-    opacity: 0.5,
+    opacity: 0.6,
   },
   textBase: {
     fontWeight: '600',
@@ -143,6 +143,6 @@ const styles = StyleSheet.create({
     color: '#ffffff',
   },
   textOutline: {
-    color: '#2563eb',
+    color: '#00628d',
   },
 });

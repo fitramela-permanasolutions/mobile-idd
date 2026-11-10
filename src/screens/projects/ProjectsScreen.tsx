@@ -18,9 +18,12 @@ import { Project } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePlatformStore } from '../../store/usePlatformStore';
 
 export const ProjectsScreen = () => {
   const navigation = useNavigation<any>();
+  const { settings } = usePlatformStore();
+  const primaryColor = settings.primary_color || '#00628d';
   const [projects, setProjects] = useState<Project[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isLoading, setIsLoading] = useState(true);
@@ -61,13 +64,13 @@ export const ProjectsScreen = () => {
         return '#ef4444';
       case 'open':
       default:
-        return '#2563eb';
+        return primaryColor;
     }
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <Header title="Projects" subtitle="Daftar Portfolio & Klien" />
+      <Header title="Projects" subtitle={`Portfolio ${settings.app_title}`} />
 
       {/* Filter Tabs */}
       <View style={styles.filterBar}>
@@ -79,7 +82,10 @@ export const ProjectsScreen = () => {
         ].map((tab) => (
           <TouchableOpacity
             key={tab.key}
-            style={[styles.filterTab, statusFilter === tab.key && styles.filterTabActive]}
+            style={[
+              styles.filterTab,
+              statusFilter === tab.key && { backgroundColor: primaryColor },
+            ]}
             onPress={() => setStatusFilter(tab.key)}
           >
             <Text
@@ -96,7 +102,7 @@ export const ProjectsScreen = () => {
 
       {isLoading ? (
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#2563eb" />
+          <ActivityIndicator size="large" color={primaryColor} />
         </View>
       ) : (
         <FlatList
@@ -136,9 +142,14 @@ export const ProjectsScreen = () => {
               {/* Progress Bar */}
               <View style={styles.progressContainer}>
                 <View style={styles.progressBar}>
-                  <View style={[styles.progressFill, { width: `${item.progress}%` }]} />
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${item.progress}%`, backgroundColor: primaryColor },
+                    ]}
+                  />
                 </View>
-                <Text style={styles.progressLabel}>{item.progress}%</Text>
+                <Text style={[styles.progressLabel, { color: primaryColor }]}>{item.progress}%</Text>
               </View>
 
               <View style={styles.cardFooter}>
