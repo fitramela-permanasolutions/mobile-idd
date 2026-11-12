@@ -41,6 +41,41 @@ export interface AttendanceItem {
   durationFormatted?: string;
 }
 
+export interface ProjectMilestone {
+  id: number;
+  title: string;
+  description?: string | null;
+  due_date: string;
+}
+
+export interface ProjectNote {
+  id: number;
+  title: string;
+  description?: string | null;
+  created_at: string;
+  labels?: string | null;
+  author_name: string;
+}
+
+export interface ProjectFolder {
+  id: number;
+  title: string;
+  parent_id: number;
+  created_at: string;
+}
+
+export interface ProjectTimesheet {
+  id: number;
+  start_time: string;
+  end_time: string;
+  hours: number;
+  note?: string | null;
+  status: string;
+  task_id?: number | null;
+  task_title?: string | null;
+  user_name: string;
+}
+
 export interface Project {
   id: number;
   title: string;
@@ -62,6 +97,27 @@ export interface Project {
     job_title?: string;
     avatar?: string | null;
   }>;
+  milestones?: ProjectMilestone[];
+  notes?: ProjectNote[];
+  folders?: ProjectFolder[];
+  timesheets?: ProjectTimesheet[];
+}
+
+export interface ChecklistItem {
+  id: number;
+  title: string;
+  is_checked: boolean;
+  sort: number;
+}
+
+export interface TaskComment {
+  id: number;
+  description: string;
+  created_at: string;
+  created_by: number;
+  author_name: string;
+  author_avatar?: string | null;
+  files?: string | null;
 }
 
 export interface Task {
@@ -70,9 +126,12 @@ export interface Task {
   description?: string | null;
   project_id: number;
   project_title: string;
+  milestone_id?: number | null;
+  milestone_title?: string | null;
   assigned_to: number;
   assigned_to_name: string;
   assigned_to_avatar?: string | null;
+  collaborators?: string | null;
   deadline?: string | null;
   start_date?: string | null;
   points: number;
@@ -80,9 +139,15 @@ export interface Task {
   status_id: number;
   status_title: string;
   status_color: string;
+  priority_id?: number;
   priority_title: string;
   priority_color: string;
+  priority_icon?: string;
   labels?: string | null;
+  checklists?: ChecklistItem[];
+  checklist_completed?: number;
+  checklist_total?: number;
+  comments?: TaskComment[];
 }
 
 export interface TaskStatus {
@@ -110,6 +175,27 @@ export interface NotificationItem {
   };
 }
 
+export interface FolderItem {
+  id: number;
+  title: string;
+  folder_id: string;
+  parent_id: number;
+  context: 'file_manager' | 'client' | 'project';
+  context_id: number;
+  created_by: number;
+  creator_name: string;
+  created_at: string;
+  is_starred: boolean;
+  subfolder_count: number;
+  file_count: number;
+}
+
+export interface FileCategory {
+  id: number;
+  name: string;
+  type: string;
+}
+
 export interface DocumentFile {
   id: number;
   file_name: string;
@@ -125,8 +211,109 @@ export interface DocumentFile {
   created_at: string;
   project_id?: number | null;
   project_title?: string | null;
+  folder_id?: number | null;
+  folder_title?: string | null;
+  category_id?: number | null;
+  category_name?: string | null;
   uploaded_by_name: string;
   type: 'project' | 'general';
+}
+
+export interface GoogleDocItem {
+  id: number;
+  title: string;
+  description?: string | null;
+  google_doc_id?: string | null;
+  url?: string | null;
+  embed_url?: string | null;
+  created_by: number;
+  creator_name: string;
+  client_id: number;
+  project_id?: number;
+}
+
+export interface GoogleSheetItem {
+  id: number;
+  title: string;
+  description?: string | null;
+  google_sheet_id?: string | null;
+  url?: string | null;
+  embed_url?: string | null;
+  created_by: number;
+  creator_name: string;
+  client_id: number;
+  project_id?: number;
+}
+
+export interface GoogleMeetItem {
+  id: number;
+  title: string;
+  description?: string | null;
+  start_time: string;
+  join_url: string;
+  created_by: number;
+  creator_name: string;
+  client_id: number;
+}
+
+export interface LeaveItem {
+  id: number;
+  leave_type_id: number;
+  leave_type_title: string;
+  leave_type_color: string;
+  start_date: string;
+  end_date: string;
+  total_days: number;
+  total_hours: number;
+  status: 'pending' | 'approved' | 'rejected' | 'canceled';
+  reason: string;
+  applicant_id: number;
+  applicant_name: string;
+  created_at: string;
+}
+
+export interface CalendarEvent {
+  id: number;
+  title: string;
+  description: string;
+  start_date: string;
+  end_date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  location?: string | null;
+  color: string;
+  type: string;
+  creator_name: string;
+}
+
+export interface NoteItem {
+  id: number;
+  title: string;
+  description: string;
+  created_at: string;
+  project_id: number;
+  is_public: boolean;
+}
+
+export interface TodoItem {
+  id: number;
+  title: string;
+  description: string;
+  status: 'to_do' | 'done';
+  start_date?: string | null;
+  created_at: string;
+}
+
+export interface TicketItem {
+  id: number;
+  title: string;
+  status: 'new' | 'open' | 'client_replied' | 'closed';
+  created_at: string;
+  last_activity_at: string;
+  ticket_type_id: number;
+  ticket_type_title: string;
+  client_name: string;
+  assigned_to_name: string;
 }
 
 // Navigation Param Lists
@@ -138,6 +325,7 @@ export type RootStackParamList = {
   AttendanceHistory: undefined;
   Notifications: undefined;
   Profile: undefined;
+  WorkspaceHub: { initialTab?: 'google' | 'leaves' | 'events' | 'notes' | 'tickets' } | undefined;
 };
 
 export type BottomTabParamList = {

@@ -1,6 +1,5 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 /**
@@ -84,7 +83,6 @@ apiClient.interceptors.response.use(
       console.log(`❌ [MOBILE ERR] [${error.config?.method?.toUpperCase()}] ${error.config?.url}:`, error.response?.data || error.message);
     }
     if (error.response?.status === 401) {
-      // Clear token on unauthorized
       await AsyncStorage.removeItem('auth_token');
       await AsyncStorage.removeItem('auth_user');
     }
@@ -114,26 +112,92 @@ export const api = {
   getProjects: (params?: { status?: string }) => apiClient.get('/projects', { params }),
   getProjectById: (id: number) => apiClient.get(`/projects/${id}`),
 
-  // Tasks
+  // Tasks, Checklists & Comments
   getTaskStatuses: () => apiClient.get('/tasks/statuses'),
+  getTaskPriorities: () => apiClient.get('/tasks/priorities'),
   getTasks: (params?: { projectId?: number; statusId?: number; assignedTo?: number; onlyMyTasks?: boolean }) =>
     apiClient.get('/tasks', { params }),
   getTaskById: (id: number) => apiClient.get(`/tasks/${id}`),
   updateTaskStatus: (id: number, statusId: number) => apiClient.patch(`/tasks/${id}/status`, { statusId }),
+  addTaskChecklist: (id: number, title: string) => apiClient.post(`/tasks/${id}/checklists`, { title }),
+  toggleTaskChecklist: (checklistId: number) => apiClient.patch(`/tasks/checklists/${checklistId}/toggle`),
+  addTaskComment: (id: number, description: string) => apiClient.post(`/tasks/${id}/comments`, { description }),
 
   // Notifications
   getNotifications: (params?: { page?: number; limit?: number }) => apiClient.get('/notifications', { params }),
   markNotificationRead: (id: number) => apiClient.patch(`/notifications/${id}/read`),
   markAllNotificationsRead: () => apiClient.post('/notifications/mark-all-read'),
 
-  // Files
-  getFiles: (params?: { projectId?: number; page?: number; limit?: number }) => apiClient.get('/files', { params }),
+  // Files, Folders & Categories (PAAS App_folders & Google Drive)
+  getFolders: (params?: { parentId?: number; context?: string; contextId?: number }) =>
+    apiClient.get('/files/folders', { params }),
+  createFolder: (data: { title: string; parentId?: number; context?: string; contextId?: number }) =>
+    apiClient.post('/files/folders', data),
+  toggleStarFolder: (folderId: number) => apiClient.post(`/files/folders/${folderId}/star`),
+  deleteFolder: (folderId: number) => apiClient.delete(`/files/folders/${folderId}`),
+  getFileCategories: () => apiClient.get('/files/categories'),
+  getFiles: (params?: {
+    projectId?: number;
+    folderId?: number;
+    categoryId?: number;
+    page?: number;
+    limit?: number;
+  }) => apiClient.get('/files', { params }),
   uploadFile: (formData: FormData) =>
     apiClient.post('/files/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
+  moveFile: (id: number, data: { folderId?: number | null; categoryId?: number | null }) =>
+    apiClient.patch(`/files/${id}/move`, data),
+  deleteFile: (id: number, type: 'project' | 'general') =>
+    apiClient.delete(`/files/${id}`, { params: { type } }),
 
-  // Platform Settings (Theme, Logo, App Title, Google Drive status)
+  // Google Workspace Integrations (Drive, Docs, Sheets, Meet, Calendar, OAuth2)
+  getGoogleStatus: () => apiClient.get('/google/status'),
+  getGoogleOAuthUrl: (service: 'drive' | 'docs' | 'sheets' | 'meet' | 'calendar') =>
+    apiClient.get('/google/oauth/url', { params: { service } }),
+  getGoogleDocs: () => apiClient.get('/google/docs'),
+  createGoogleDoc: (data: { title: string; description?: string; clientId?: number }) =>
+    apiClient.post('/google/docs', data),
+  getGoogleSheets: () => apiClient.get('/google/sheets'),
+  createGoogleSheet: (data: { title: string; description?: string; clientId?: number }) =>
+    apiClient.post('/google/sheets', data),
+  getGoogleMeets: () => apiClient.get('/google/meets'),
+  createGoogleMeet: (data: { title: string; description?: string; startTime: string; clientId?: number }) =>
+    apiClient.post('/google/meets', data),
+
+  // Workspace Modules (Announcements, Banners, Leaves, Events, Notes, Todos, Tickets)
+  getBannersAndAnnouncements: () => apiClient.get('/workspace/announcements'),
+  getLeaveTypes: () => apiClient.get('/workspace/leave-types'),
+  getLeaves: (onlyMine?: boolean) => apiClient.get('/workspace/leaves', { params: { onlyMine } }),
+  createLeave: (data: { leaveTypeId: number; startDate: string; endDate: string; reason: string }) =>
+    apiClient.post('/workspace/leaves', data),
+  getEvents: () => apiClient.get('/workspace/events'),
+  createEvent: (data: {
+    title: string;
+    description?: string;
+    startDate: string;
+    endDate?: string;
+    startTime?: string;
+    endTime?: string;
+    location?: string;
+    color?: string;
+  }) => apiClient.post('/workspace/events', data),
+  getNotes: (projectId?: number) => apiClient.get('/workspace/notes', { params: { projectId } }),
+  createNote: (data: { title: string; description?: string; projectId?: number; isPublic?: boolean }) =>
+    apiClient.post('/workspace/notes', data),
+  deleteNote: (id: number) => apiClient.delete(`/workspace/notes/${id}`),
+  getTodos: () => apiClient.get('/workspace/todos'),
+  createTodo: (data: { title: string; description?: string; startDate?: string }) =>
+    apiClient.post('/workspace/todos', data),
+  toggleTodo: (id: number) => apiClient.patch(`/workspace/todos/${id}/toggle`),
+  getTicketTypes: () => apiClient.get('/workspace/ticket-types'),
+  getTickets: () => apiClient.get('/workspace/tickets'),
+  getTicketById: (id: number) => apiClient.get(`/workspace/tickets/${id}`),
+  createTicket: (data: { title: string; description: string; ticketTypeId: number }) =>
+    apiClient.post('/workspace/tickets', data),
+
+  // Platform Settings (Theme, Logo, App Title, Modules, Google Drive status)
   getPlatformSettings: () => apiClient.get('/settings/platform'),
   updatePlatformSettings: (data: { default_theme_color?: string; pwa_theme_color?: string; app_title?: string }) =>
     apiClient.put('/settings/platform', data),

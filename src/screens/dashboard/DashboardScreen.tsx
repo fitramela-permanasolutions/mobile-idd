@@ -34,21 +34,28 @@ export const DashboardScreen = () => {
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeProjects, setActiveProjects] = useState<Project[]>([]);
   const [myTasks, setMyTasks] = useState<Task[]>([]);
+  const [announcements, setAnnouncements] = useState<any[]>([]);
+  const [banners, setBanners] = useState<any[]>([]);
   const [iconError, setIconError] = useState(false);
 
   const loadDashboardData = useCallback(async () => {
     try {
       await Promise.all([checkStatus(), fetchPlatformSettings()]);
 
-      const [projectsRes, tasksRes, notifRes]: any = await Promise.all([
+      const [projectsRes, tasksRes, notifRes, annRes]: any = await Promise.all([
         api.getProjects({ status: 'open' }),
         api.getTasks({ onlyMyTasks: true }),
         api.getNotifications({ limit: 1 }),
+        api.getBannersAndAnnouncements(),
       ]);
 
       if (projectsRes?.data) setActiveProjects(projectsRes.data.slice(0, 3));
       if (tasksRes?.data) setMyTasks(tasksRes.data.slice(0, 4));
       if (notifRes?.data) setUnreadNotifications(notifRes.data.unread_count || 0);
+      if (annRes?.data) {
+        setAnnouncements(annRes.data.announcements || []);
+        setBanners(annRes.data.banners || []);
+      }
     } catch {
       // Continue with available state
     }
@@ -67,7 +74,7 @@ export const DashboardScreen = () => {
   return (
     <SafeAreaView style={styles.safeArea}>
       {/* Top Bar Header with Dynamic Platform Logo & App Title */}
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, { borderBottomColor: `${primaryColor}22` }]}>
         <View style={styles.topBarLeft}>
           {settings.favicon_url && !iconError ? (
             <Image
@@ -81,7 +88,7 @@ export const DashboardScreen = () => {
               <Ionicons name="layers" size={20} color="#ffffff" />
             </View>
           )}
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={[styles.platformTag, { color: primaryColor }]} numberOfLines={1}>
               {settings.app_title}
             </Text>
@@ -95,10 +102,10 @@ export const DashboardScreen = () => {
         </View>
 
         <TouchableOpacity
-          style={styles.notifBtn}
+          style={[styles.notifBtn, { backgroundColor: `${primaryColor}12` }]}
           onPress={() => navigation.navigate('Notifications')}
         >
-          <Ionicons name="notifications-outline" size={24} color="#0f172a" />
+          <Ionicons name="notifications-outline" size={22} color={primaryColor} />
           {unreadNotifications > 0 && (
             <View style={styles.badge}>
               <Text style={styles.badgeText}>{unreadNotifications}</Text>
@@ -111,6 +118,43 @@ export const DashboardScreen = () => {
         contentContainerStyle={styles.scrollContent}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
+        {/* Active Platform Announcements & Banners (`permana_announcements` & `permana_banner_manager`) */}
+        {announcements.length > 0 && (
+          <Card
+            style={[
+              styles.announcementBanner,
+              { borderLeftWidth: 4, borderLeftColor: primaryColor },
+            ]}
+          >
+            <View style={styles.announcementRow}>
+              <Ionicons name="megaphone-outline" size={20} color={primaryColor} />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={[styles.announcementLabel, { color: primaryColor }]}>
+                  PENGUMUMAN PLATFORM
+                </Text>
+                <Text style={styles.announcementTitle} numberOfLines={1}>
+                  {announcements[0].title}
+                </Text>
+              </View>
+            </View>
+          </Card>
+        )}
+
+        {banners.length > 0 && banners[0].image_url && (
+          <Card style={styles.bannerImageCard}>
+            <Image
+              source={{ uri: banners[0].image_url }}
+              style={styles.bannerImg}
+              resizeMode="cover"
+            />
+            <View style={styles.bannerCaptionRow}>
+              <Text style={styles.bannerCaption} numberOfLines={1}>
+                {banners[0].title}
+              </Text>
+            </View>
+          </Card>
+        )}
+
         {/* Attendance Action Widget */}
         <Card style={[styles.attendanceCard, { borderTopWidth: 4, borderTopColor: primaryColor }]}>
           <View style={styles.attendanceHeader}>
@@ -170,49 +214,93 @@ export const DashboardScreen = () => {
           />
         </View>
 
-        {/* Quick Shortcuts */}
+        {/* Enriched Platform Modules & Google Workspace Shortcuts */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Akses Cepat</Text>
-        </View>
-        <View style={styles.shortcutRow}>
-          <TouchableOpacity
-            style={styles.shortcutItem}
-            onPress={() => navigation.navigate('ClockIn')}
-          >
-            <View style={[styles.shortcutIcon, { backgroundColor: '#eff6ff' }]}>
-              <Ionicons name="location-outline" size={24} color={primaryColor} />
-            </View>
-            <Text style={styles.shortcutLabel}>Presensi GPS</Text>
+          <Text style={styles.sectionTitle}>Modul Platform & Google Workspace</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('WorkspaceHub')}>
+            <Text style={[styles.seeAllText, { color: primaryColor }]}>Buka Hub</Text>
           </TouchableOpacity>
+        </View>
 
+        <View style={styles.shortcutGrid}>
           <TouchableOpacity
             style={styles.shortcutItem}
-            onPress={() => navigation.navigate('Tasks')}
+            onPress={() => navigation.navigate('WorkspaceHub', { initialTab: 'google' })}
           >
-            <View style={[styles.shortcutIcon, { backgroundColor: '#fef3c7' }]}>
-              <Ionicons name="git-branch-outline" size={24} color="#d97706" />
+            <View style={[styles.shortcutIcon, { backgroundColor: '#dcfce7' }]}>
+              <Ionicons name="videocam-outline" size={24} color="#059669" />
             </View>
-            <Text style={styles.shortcutLabel}>Kanban Board</Text>
+            <Text style={styles.shortcutLabel}>Google Meet</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.shortcutItem}
             onPress={() => navigation.navigate('Files')}
           >
-            <View style={[styles.shortcutIcon, { backgroundColor: '#ecfdf5' }]}>
-              <Ionicons name="folder-open-outline" size={24} color="#059669" />
+            <View style={[styles.shortcutIcon, { backgroundColor: '#dbeafe' }]}>
+              <Ionicons name="logo-google" size={22} color="#2563eb" />
             </View>
-            <Text style={styles.shortcutLabel}>Dokumen</Text>
+            <Text style={styles.shortcutLabel}>Drive & Docs</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.shortcutItem}
+            onPress={() => navigation.navigate('WorkspaceHub', { initialTab: 'leaves' })}
+          >
+            <View style={[styles.shortcutIcon, { backgroundColor: '#fef3c7' }]}>
+              <Ionicons name="airplane-outline" size={24} color="#d97706" />
+            </View>
+            <Text style={styles.shortcutLabel}>Cuti & Izin</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.shortcutItem}
+            onPress={() => navigation.navigate('WorkspaceHub', { initialTab: 'events' })}
+          >
+            <View style={[styles.shortcutIcon, { backgroundColor: '#f3e8ff' }]}>
+              <Ionicons name="calendar-outline" size={24} color="#7c3aed" />
+            </View>
+            <Text style={styles.shortcutLabel}>Kalender</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.shortcutItem}
+            onPress={() => navigation.navigate('WorkspaceHub', { initialTab: 'notes' })}
+          >
+            <View style={[styles.shortcutIcon, { backgroundColor: '#ffedd5' }]}>
+              <Ionicons name="create-outline" size={24} color="#ea580c" />
+            </View>
+            <Text style={styles.shortcutLabel}>To-Do & Note</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.shortcutItem}
+            onPress={() => navigation.navigate('WorkspaceHub', { initialTab: 'tickets' })}
+          >
+            <View style={[styles.shortcutIcon, { backgroundColor: '#fce7f3' }]}>
+              <Ionicons name="help-buoy-outline" size={24} color="#db2777" />
+            </View>
+            <Text style={styles.shortcutLabel}>Tiket Support</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.shortcutItem}
+            onPress={() => navigation.navigate('Tasks')}
+          >
+            <View style={[styles.shortcutIcon, { backgroundColor: `${primaryColor}15` }]}>
+              <Ionicons name="git-branch-outline" size={24} color={primaryColor} />
+            </View>
+            <Text style={styles.shortcutLabel}>Kanban Tugas</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.shortcutItem}
             onPress={() => navigation.navigate('AttendanceHistory')}
           >
-            <View style={[styles.shortcutIcon, { backgroundColor: '#f5f3ff' }]}>
-              <Ionicons name="calendar-outline" size={24} color="#7c3aed" />
+            <View style={[styles.shortcutIcon, { backgroundColor: '#f1f5f9' }]}>
+              <Ionicons name="time-outline" size={24} color="#475569" />
             </View>
-            <Text style={styles.shortcutLabel}>Riwayat</Text>
+            <Text style={styles.shortcutLabel}>Log Presensi</Text>
           </TouchableOpacity>
         </View>
 
@@ -306,7 +394,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderBottomWidth: 1,
+    borderBottomWidth: 1.5,
     borderBottomColor: '#f1f5f9',
   },
   topBarLeft: {
@@ -316,14 +404,14 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   platformIcon: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: 10,
     marginRight: 12,
   },
   platformIconFallback: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: 10,
     marginRight: 12,
     justifyContent: 'center',
@@ -331,7 +419,7 @@ const styles = StyleSheet.create({
   },
   platformTag: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
@@ -346,15 +434,14 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   notifBtn: {
-    padding: 8,
+    padding: 9,
     position: 'relative',
-    backgroundColor: '#f1f5f9',
     borderRadius: 12,
   },
   badge: {
     position: 'absolute',
-    top: 4,
-    right: 4,
+    top: 2,
+    right: 2,
     backgroundColor: '#ef4444',
     borderRadius: 8,
     minWidth: 16,
@@ -370,6 +457,46 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 20,
+  },
+  announcementBanner: {
+    padding: 12,
+    marginBottom: 12,
+    backgroundColor: '#ffffff',
+  },
+  announcementRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  announcementLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  announcementTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 2,
+  },
+  bannerImageCard: {
+    padding: 0,
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  bannerImg: {
+    width: '100%',
+    height: 120,
+    backgroundColor: '#e2e8f0',
+  },
+  bannerCaptionRow: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#ffffff',
+  },
+  bannerCaption: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
   },
   attendanceCard: {
     backgroundColor: '#ffffff',
@@ -436,28 +563,29 @@ const styles = StyleSheet.create({
   },
   seeAllText: {
     fontSize: 13,
-    color: '#00628d',
-    fontWeight: '600',
+    fontWeight: '700',
   },
-  shortcutRow: {
+  shortcutGrid: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginBottom: 24,
+    marginBottom: 16,
   },
   shortcutItem: {
     alignItems: 'center',
     width: '23%',
+    marginBottom: 14,
   },
   shortcutIcon: {
-    width: 54,
-    height: 54,
+    width: 52,
+    height: 52,
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 6,
   },
   shortcutLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
     color: '#334155',
     textAlign: 'center',
@@ -524,7 +652,6 @@ const styles = StyleSheet.create({
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: '#00628d',
     borderRadius: 4,
   },
   projectFooter: {
@@ -534,7 +661,6 @@ const styles = StyleSheet.create({
   progressText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#00628d',
   },
   taskCountText: {
     fontSize: 12,

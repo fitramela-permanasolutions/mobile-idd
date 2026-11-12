@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,9 @@ import {
   Alert,
   Image,
   Linking,
+  ScrollView,
+  Modal,
+  TextInput,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Header } from '../../components/Header';
@@ -19,40 +22,150 @@ import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { api, getCurrentBaseUrl } from '../../api/client';
 import { usePlatformStore } from '../../store/usePlatformStore';
-import { DocumentFile } from '../../types/index';
+import {
+  DocumentFile,
+  FolderItem,
+  FileCategory,
+  GoogleDocItem,
+  GoogleSheetItem,
+} from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
 import { Ionicons } from '@expo/vector-icons';
 
+type ActiveHubTab = 'files' | 'gdocs' | 'gsheets';
+
 export const FilesScreen = () => {
+  const { settings } = usePlatformStore();
+  const primaryColor = settings.primary_color || '#00628d';
+
+  const [activeTab, setActiveTab] = useState<ActiveHubTab>('files');
+
+  // File Manager state
+  const [folders, setFolders] = useState<FolderItem[]>([]);
   const [files, setFiles] = useState<DocumentFile[]>([]);
+  const [categories, setCategories] = useState<FileCategory[]>([]);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<number | undefined>(undefined);
+  const [folderPath, setFolderPath] = useState<Array<{ id: number; title: string }>>([]);
+
+  // Google Docs & Sheets state
+  const [googleDocs, setGoogleDocs] = useState<GoogleDocItem[]>([]);
+  const [googleSheets, setGoogleSheets] = useState<GoogleSheetItem[]>([]);
+
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
-  const { settings } = usePlatformStore();
-  const primaryColor = settings.primary_color || '#00628d';
+  // Modals for creating Folder / Google Doc / Google Sheet
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createType, setCreateType] = useState<'folder' | 'gdoc' | 'gsheet'>('folder');
+  const [newTitle, setNewTitle] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
 
-  const fetchFiles = async () => {
+  const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : 0;
+
+  const loadData = useCallback(async () => {
     try {
-      const response: any = await api.getFiles();
-      if (response?.data) {
-        setFiles(response.data);
+      if (activeTab === 'files') {
+        const [foldersRes, categoriesRes, filesRes]: any = await Promise.all([
+          api.getFolders({ parentId: currentFolderId, context: 'file_manager' }),
+          api.getFileCategories(),
+          api.getFiles({
+            folderId: currentFolderId > 0 ? currentFolderId : undefined,
+            categoryId: selectedCategoryId,
+          }),
+        ]);
+        if (foldersRes?.data) setFolders(foldersRes.data);
+        if (categoriesRes?.data) setCategories(categoriesRes.data);
+        if (filesRes?.data) setFiles(filesRes.data);
+      } else if (activeTab === 'gdocs') {
+        const res: any = await api.getGoogleDocs();
+        if (res?.data) setGoogleDocs(res.data);
+      } else if (activeTab === 'gsheets') {
+        const res: any = await api.getGoogleSheets();
+        if (res?.data) setGoogleSheets(res.data);
       }
     } catch {
-      // Continue
+      // ignore
     } finally {
       setIsLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [activeTab, currentFolderId, selectedCategoryId]);
 
   useEffect(() => {
-    fetchFiles();
-  }, []);
+    setIsLoading(true);
+    loadData();
+  }, [loadData]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchFiles();
+    loadData();
+  };
+
+  const handleEnterFolder = (folder: FolderItem) => {
+    setFolderPath((prev) => [...prev, { id: folder.id, title: folder.title }]);
+  };
+
+  const handleBreadcrumbPress = (index: number) => {
+    if (index < 0) {
+      setFolderPath([]);
+    } else {
+      setFolderPath((prev) => prev.slice(0, index + 1));
+    }
+  };
+
+  const handleToggleStarFolder = async (folder: FolderItem) => {
+    try {
+      await api.toggleStarFolder(folder.id);
+      loadData();
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleCreateSubmit = async () => {
+    if (!newTitle.trim()) {
+      Alert.alert('Perhatian', 'Judul wajib diisi.');
+      return;
+    }
+    setIsCreating(true);
+    try {
+      if (createType === 'folder') {
+        await api.createFolder({
+          title: newTitle.trim(),
+          parentId: currentFolderId,
+          context: 'file_manager',
+        });
+        Alert.alert('Sukses', `Folder "${newTitle.trim()}" berhasil dibuat.`);
+      } else if (createType === 'gdoc') {
+        const res: any = await api.createGoogleDoc({
+          title: newTitle.trim(),
+          description: newDesc.trim(),
+        });
+        Alert.alert('Sukses', res?.message || 'Google Docs berhasil dibuat.');
+        if (res?.data?.url) {
+          Linking.openURL(res.data.url).catch(() => {});
+        }
+      } else if (createType === 'gsheet') {
+        const res: any = await api.createGoogleSheet({
+          title: newTitle.trim(),
+          description: newDesc.trim(),
+        });
+        Alert.alert('Sukses', res?.message || 'Google Sheets berhasil dibuat.');
+        if (res?.data?.url) {
+          Linking.openURL(res.data.url).catch(() => {});
+        }
+      }
+      setNewTitle('');
+      setNewDesc('');
+      setShowCreateModal(false);
+      await loadData();
+    } catch (err: any) {
+      Alert.alert('Gagal', err.message || 'Gagal membuat item baru.');
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const handlePickAndUpload = async () => {
@@ -73,12 +186,18 @@ export const FilesScreen = () => {
           type: fileAsset.mimeType || 'application/octet-stream',
         } as any);
         formData.append('description', `Uploaded via ${settings.app_title} Mobile`);
+        if (currentFolderId > 0) {
+          formData.append('folderId', String(currentFolderId));
+        }
+        if (selectedCategoryId) {
+          formData.append('categoryId', String(selectedCategoryId));
+        }
 
         const uploadRes: any = await api.uploadFile(formData);
         const storageLabel =
           uploadRes?.data?.service_type === 'google' ? 'Google Drive' : 'Server Penyimpanan';
         Alert.alert('Sukses', `File berhasil diunggah ke ${storageLabel}.`);
-        await fetchFiles();
+        await loadData();
       }
     } catch (err: any) {
       Alert.alert('Gagal Mengunggah', err.message || 'Terjadi kesalahan saat mengunggah file.');
@@ -112,6 +231,28 @@ export const FilesScreen = () => {
     }
   };
 
+  const handleDeleteFile = (item: DocumentFile) => {
+    Alert.alert(
+      'Hapus Berkas',
+      `Apakah Anda yakin ingin menghapus "${item.original_name}"?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await api.deleteFile(item.id, item.type);
+              loadData();
+            } catch (err: any) {
+              Alert.alert('Gagal', err.message || 'Tidak dapat menghapus berkas.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const getFileIcon = (name: string): keyof typeof Ionicons.glyphMap => {
     const ext = name.split('.').pop()?.toLowerCase();
     switch (ext) {
@@ -133,139 +274,529 @@ export const FilesScreen = () => {
     }
   };
 
+  const openModal = (type: 'folder' | 'gdoc' | 'gsheet') => {
+    setCreateType(type);
+    setNewTitle('');
+    setNewDesc('');
+    setShowCreateModal(true);
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <Header
-        title="Dokumen & File"
+        title="File Manager & Google Hub"
         subtitle={
           settings.google_drive_enabled
-            ? 'Google Drive & Document Hub'
-            : 'Document Hub & Attachments'
+            ? 'Google Drive, Docs, Sheets & Folder Terintegrasi'
+            : 'Document Hub & Folder Manager'
         }
         rightAction={{
-          icon: 'cloud-upload-outline',
-          onPress: handlePickAndUpload,
+          icon: activeTab === 'files' ? 'cloud-upload-outline' : 'add-circle-outline',
+          onPress: () => {
+            if (activeTab === 'files') handlePickAndUpload();
+            else if (activeTab === 'gdocs') openModal('gdoc');
+            else openModal('gsheet');
+          },
         }}
       />
 
-      {/* Upload Action Banner */}
-      <View style={styles.uploadBanner}>
-        <View style={styles.uploadInfo}>
-          <View style={styles.driveStatusRow}>
+      {/* Top Hub Switcher: File Manager | Google Docs | Google Sheets */}
+      <View style={styles.hubTabs}>
+        <TouchableOpacity
+          style={[
+            styles.hubTabBtn,
+            activeTab === 'files' && { backgroundColor: primaryColor, borderColor: primaryColor },
+          ]}
+          onPress={() => setActiveTab('files')}
+        >
+          <Ionicons
+            name="folder-open-outline"
+            size={15}
+            color={activeTab === 'files' ? '#ffffff' : '#475569'}
+          />
+          <Text style={[styles.hubTabText, activeTab === 'files' && styles.hubTabTextActive]}>
+            File & Folder
+          </Text>
+        </TouchableOpacity>
+
+        {settings.google_docs_enabled && (
+          <TouchableOpacity
+            style={[
+              styles.hubTabBtn,
+              activeTab === 'gdocs' && { backgroundColor: '#2563eb', borderColor: '#2563eb' },
+            ]}
+            onPress={() => setActiveTab('gdocs')}
+          >
             <Ionicons
-              name={settings.google_drive_enabled ? 'logo-google' : 'server-outline'}
-              size={14}
-              color={primaryColor}
-              style={{ marginRight: 5 }}
+              name="document-text-outline"
+              size={15}
+              color={activeTab === 'gdocs' ? '#ffffff' : '#2563eb'}
             />
-            <Text style={[styles.driveStatusText, { color: primaryColor }]}>
-              {settings.google_drive_enabled ? 'Google Drive Sync Aktif' : 'Penyimpanan Server'}
+            <Text style={[styles.hubTabText, activeTab === 'gdocs' && styles.hubTabTextActive]}>
+              Google Docs
             </Text>
-          </View>
-          <Text style={styles.uploadTitle}>Unggah Dokumen Baru</Text>
-          <Text style={styles.uploadSubtitle}>PDF, Gambar, Video, atau Berkas Project</Text>
-        </View>
-        <Button
-          title={isUploading ? 'Mengunggah...' : 'Pilih File'}
-          onPress={handlePickAndUpload}
-          isLoading={isUploading}
-          size="small"
-          icon={<Ionicons name="add" size={18} color="#ffffff" />}
-        />
+          </TouchableOpacity>
+        )}
+
+        {settings.google_sheets_enabled && (
+          <TouchableOpacity
+            style={[
+              styles.hubTabBtn,
+              activeTab === 'gsheets' && { backgroundColor: '#059669', borderColor: '#059669' },
+            ]}
+            onPress={() => setActiveTab('gsheets')}
+          >
+            <Ionicons
+              name="grid-outline"
+              size={15}
+              color={activeTab === 'gsheets' ? '#ffffff' : '#059669'}
+            />
+            <Text style={[styles.hubTabText, activeTab === 'gsheets' && styles.hubTabTextActive]}>
+              Google Sheets
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      {isLoading ? (
-        <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color={primaryColor} />
-        </View>
-      ) : (
-        <FlatList
-          data={files}
-          keyExtractor={(item) => `${item.type}-${item.id}`}
-          contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          ListEmptyComponent={
-            <EmptyState
-              icon="folder-open-outline"
-              title="Belum Ada Dokumen"
-              description="Tekan tombol 'Pilih File' di atas untuk mengunggah dokumen baru."
-              actionText="Unggah Dokumen"
-              onAction={handlePickAndUpload}
-            />
-          }
-          renderItem={({ item }) => (
-            <Card style={styles.fileCard} onPress={() => handleOpenFile(item)}>
-              <View style={styles.fileRow}>
-                {item.is_image && item.preview_url && item.service_type === 'google' ? (
-                  <Image
-                    source={{ uri: item.preview_url }}
-                    style={styles.thumbnailImg}
-                    resizeMode="cover"
-                  />
-                ) : (
-                  <View style={[styles.iconCircle, { backgroundColor: '#eff6ff' }]}>
-                    <Ionicons name={getFileIcon(item.original_name)} size={24} color={primaryColor} />
-                  </View>
-                )}
-
-                <View style={styles.fileInfo}>
-                  <Text style={styles.fileName} numberOfLines={1}>
-                    {item.original_name}
-                  </Text>
-
-                  <View style={styles.metaBadgeRow}>
-                    <View
+      {activeTab === 'files' ? (
+        <>
+          {/* Breadcrumb & Folder Action Bar */}
+          <View style={styles.breadcrumbBar}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+              <TouchableOpacity
+                style={styles.breadcrumbItem}
+                onPress={() => handleBreadcrumbPress(-1)}
+              >
+                <Ionicons name="home-outline" size={14} color={primaryColor} />
+                <Text style={[styles.breadcrumbText, { color: primaryColor }]}>Root</Text>
+              </TouchableOpacity>
+              {folderPath.map((fp, idx) => (
+                <View key={fp.id} style={styles.breadcrumbRow}>
+                  <Ionicons name="chevron-forward" size={13} color="#94a3b8" />
+                  <TouchableOpacity
+                    style={styles.breadcrumbItem}
+                    onPress={() => handleBreadcrumbPress(idx)}
+                  >
+                    <Text
                       style={[
-                        styles.storageChip,
-                        item.service_type === 'google' ? styles.driveChip : styles.localChip,
+                        styles.breadcrumbText,
+                        idx === folderPath.length - 1 && { fontWeight: '800', color: '#0f172a' },
                       ]}
                     >
-                      <Ionicons
-                        name={item.service_type === 'google' ? 'logo-google' : 'server-outline'}
-                        size={11}
-                        color={item.service_type === 'google' ? '#047857' : '#475569'}
-                        style={{ marginRight: 4 }}
-                      />
-                      <Text
-                        style={[
-                          styles.storageChipText,
-                          { color: item.service_type === 'google' ? '#047857' : '#475569' },
-                        ]}
-                      >
-                        {item.service_type === 'google' ? 'Google Drive' : 'Local'}
+                      {fp.title}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+
+            <View style={styles.actionBtnsRight}>
+              <TouchableOpacity
+                style={[styles.newFolderBtn, { borderColor: primaryColor }]}
+                onPress={() => openModal('folder')}
+              >
+                <Ionicons name="folder-open-outline" size={14} color={primaryColor} />
+                <Text style={[styles.newFolderText, { color: primaryColor }]}>+ Folder</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.uploadSmallBtn, { backgroundColor: primaryColor }]}
+                onPress={handlePickAndUpload}
+                disabled={isUploading}
+              >
+                <Ionicons name="cloud-upload-outline" size={14} color="#ffffff" />
+                <Text style={styles.uploadSmallText}>
+                  {isUploading ? 'Upload...' : 'Upload'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* File Categories Filter Chips (`permana_file_category`) */}
+          {categories.length > 0 && (
+            <View style={styles.categoryScrollWrap}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoryScroll}
+              >
+                <TouchableOpacity
+                  style={[
+                    styles.catChip,
+                    selectedCategoryId === undefined && {
+                      backgroundColor: primaryColor,
+                      borderColor: primaryColor,
+                    },
+                  ]}
+                  onPress={() => setSelectedCategoryId(undefined)}
+                >
+                  <Text
+                    style={[
+                      styles.catChipText,
+                      selectedCategoryId === undefined && { color: '#ffffff' },
+                    ]}
+                  >
+                    Semua Kategori
+                  </Text>
+                </TouchableOpacity>
+
+                {categories.map((cat) => {
+                  const active = selectedCategoryId === cat.id;
+                  return (
+                    <TouchableOpacity
+                      key={cat.id}
+                      style={[
+                        styles.catChip,
+                        active && { backgroundColor: primaryColor, borderColor: primaryColor },
+                      ]}
+                      onPress={() => setSelectedCategoryId(active ? undefined : cat.id)}
+                    >
+                      <Text style={[styles.catChipText, active && { color: '#ffffff' }]}>
+                        {cat.name}
                       </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          {isLoading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="large" color={primaryColor} />
+            </View>
+          ) : (
+            <FlatList
+              data={files}
+              keyExtractor={(item) => `${item.type}-${item.id}`}
+              contentContainerStyle={styles.listContent}
+              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+              ListHeaderComponent={
+                folders.length > 0 ? (
+                  <View style={styles.foldersSection}>
+                    <Text style={styles.sectionSmallTitle}>
+                      FOLDER ({folders.length})
+                    </Text>
+                    <View style={styles.folderGrid}>
+                      {folders.map((folder) => (
+                        <TouchableOpacity
+                          key={folder.id}
+                          style={styles.folderCard}
+                          onPress={() => handleEnterFolder(folder)}
+                        >
+                          <View style={styles.folderCardTop}>
+                            <View style={[styles.folderIconBox, { backgroundColor: '#fef3c7' }]}>
+                              <Ionicons name="folder" size={22} color="#d97706" />
+                            </View>
+                            <TouchableOpacity onPress={() => handleToggleStarFolder(folder)}>
+                              <Ionicons
+                                name={folder.is_starred ? 'star' : 'star-outline'}
+                                size={18}
+                                color={folder.is_starred ? '#f59e0b' : '#94a3b8'}
+                              />
+                            </TouchableOpacity>
+                          </View>
+                          <Text style={styles.folderTitle} numberOfLines={1}>
+                            {folder.title}
+                          </Text>
+                          <Text style={styles.folderMeta}>
+                            {folder.subfolder_count} folder • {folder.file_count} berkas
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
                     </View>
-                    <Text style={styles.fileMeta}>
-                      {item.file_size_formatted} • {formatDate(item.created_at)}
+                    <Text style={[styles.sectionSmallTitle, { marginTop: 14 }]}>
+                      BERKAS & DOKUMEN ({files.length})
                     </Text>
                   </View>
+                ) : undefined
+              }
+              ListEmptyComponent={
+                <EmptyState
+                  icon="folder-open-outline"
+                  title="Belum Ada Berkas di Sini"
+                  description="Unggah berkas baru ke Google Drive atau buat folder untuk mengelompokkan dokumen."
+                  actionText="Unggah Dokumen"
+                  onAction={handlePickAndUpload}
+                />
+              }
+              renderItem={({ item }) => (
+                <Card style={styles.fileCard} onPress={() => handleOpenFile(item)}>
+                  <View style={styles.fileRow}>
+                    {item.is_image && item.preview_url && item.service_type === 'google' ? (
+                      <Image
+                        source={{ uri: item.preview_url }}
+                        style={styles.thumbnailImg}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <View style={[styles.iconCircle, { backgroundColor: `${primaryColor}14` }]}>
+                        <Ionicons
+                          name={getFileIcon(item.original_name)}
+                          size={24}
+                          color={primaryColor}
+                        />
+                      </View>
+                    )}
 
-                  {item.description ? (
-                    <Text style={styles.descText} numberOfLines={1}>
-                      {item.description}
-                    </Text>
-                  ) : null}
+                    <View style={styles.fileInfo}>
+                      <Text style={styles.fileName} numberOfLines={1}>
+                        {item.original_name}
+                      </Text>
 
-                  <Text style={styles.uploaderText}>
-                    {item.project_title ? `${item.project_title} • ` : ''}Oleh: {item.uploaded_by_name}
+                      <View style={styles.metaBadgeRow}>
+                        <View
+                          style={[
+                            styles.storageChip,
+                            item.service_type === 'google' ? styles.driveChip : styles.localChip,
+                          ]}
+                        >
+                          <Ionicons
+                            name={
+                              item.service_type === 'google' ? 'logo-google' : 'server-outline'
+                            }
+                            size={11}
+                            color={item.service_type === 'google' ? '#047857' : '#475569'}
+                            style={{ marginRight: 4 }}
+                          />
+                          <Text
+                            style={[
+                              styles.storageChipText,
+                              { color: item.service_type === 'google' ? '#047857' : '#475569' },
+                            ]}
+                          >
+                            {item.service_type === 'google' ? 'Google Drive' : 'Local'}
+                          </Text>
+                        </View>
+
+                        {item.category_name ? (
+                          <View style={[styles.catBadge, { backgroundColor: `${primaryColor}15` }]}>
+                            <Text style={[styles.catBadgeText, { color: primaryColor }]}>
+                              {item.category_name}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        <Text style={styles.fileMeta}>
+                          {item.file_size_formatted} • {formatDate(item.created_at)}
+                        </Text>
+                      </View>
+
+                      {item.folder_title ? (
+                        <Text style={styles.folderTagText}>
+                          📁 Folder: {item.folder_title}
+                        </Text>
+                      ) : null}
+
+                      <Text style={styles.uploaderText}>
+                        {item.project_title ? `${item.project_title} • ` : ''}Oleh:{' '}
+                        {item.uploaded_by_name}
+                      </Text>
+                    </View>
+
+                    <View style={styles.fileActionsCol}>
+                      <TouchableOpacity
+                        style={styles.downloadBtn}
+                        onPress={() => handleOpenFile(item)}
+                      >
+                        <Ionicons
+                          name={
+                            item.service_type === 'google' ? 'open-outline' : 'download-outline'
+                          }
+                          size={18}
+                          color={primaryColor}
+                        />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.downloadBtn, { marginTop: 6, backgroundColor: '#fef2f2' }]}
+                        onPress={() => handleDeleteFile(item)}
+                      >
+                        <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </Card>
+              )}
+            />
+          )}
+        </>
+      ) : activeTab === 'gdocs' ? (
+        /* GOOGLE DOCS TAB */
+        isLoading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color="#2563eb" />
+          </View>
+        ) : (
+          <FlatList
+            data={googleDocs}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={styles.listContent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            ListHeaderComponent={
+              <View style={styles.googleBanner}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.googleBannerTitle}>Google Docs Terintegrasi</Text>
+                  <Text style={styles.googleBannerSub}>
+                    Kolaborasi dokumen real-time (`permana_google_docs`)
                   </Text>
                 </View>
-
-                <TouchableOpacity
-                  style={styles.downloadBtn}
-                  onPress={() => handleOpenFile(item)}
-                >
-                  <Ionicons
-                    name={item.service_type === 'google' ? 'open-outline' : 'download-outline'}
-                    size={20}
-                    color={primaryColor}
-                  />
-                </TouchableOpacity>
+                <Button
+                  title="+ Buat Doc"
+                  size="small"
+                  onPress={() => openModal('gdoc')}
+                />
               </View>
-            </Card>
-          )}
-        />
+            }
+            renderItem={({ item }) => (
+              <Card
+                style={styles.fileCard}
+                onPress={() => {
+                  if (item.url) Linking.openURL(item.url);
+                  else Alert.alert(item.title, item.description || 'Dokumen belum memiliki tautan Google Drive.');
+                }}
+              >
+                <View style={styles.fileRow}>
+                  <View style={[styles.iconCircle, { backgroundColor: '#dbeafe' }]}>
+                    <Ionicons name="document-text" size={24} color="#2563eb" />
+                  </View>
+                  <View style={styles.fileInfo}>
+                    <Text style={styles.fileName}>{item.title}</Text>
+                    {item.description ? (
+                      <Text style={styles.descText} numberOfLines={2}>
+                        {item.description}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.uploaderText}>Dibuat oleh: {item.creator_name}</Text>
+                  </View>
+                  {item.url ? (
+                    <View style={[styles.downloadBtn, { backgroundColor: '#eff6ff' }]}>
+                      <Ionicons name="open-outline" size={18} color="#2563eb" />
+                    </View>
+                  ) : null}
+                </View>
+              </Card>
+            )}
+          />
+        )
+      ) : (
+        /* GOOGLE SHEETS TAB */
+        isLoading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color="#059669" />
+          </View>
+        ) : (
+          <FlatList
+            data={googleSheets}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={styles.listContent}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+            ListHeaderComponent={
+              <View style={[styles.googleBanner, { borderColor: '#a7f3d0', backgroundColor: '#ecfdf5' }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.googleBannerTitle, { color: '#065f46' }]}>
+                    Google Sheets Terintegrasi
+                  </Text>
+                  <Text style={[styles.googleBannerSub, { color: '#047857' }]}>
+                    Data vendor, peserta pameran & laporan (`permana_google_sheets`)
+                  </Text>
+                </View>
+                <Button
+                  title="+ Buat Sheet"
+                  size="small"
+                  onPress={() => openModal('gsheet')}
+                />
+              </View>
+            }
+            renderItem={({ item }) => (
+              <Card
+                style={styles.fileCard}
+                onPress={() => {
+                  if (item.url) Linking.openURL(item.url);
+                  else Alert.alert(item.title, item.description || 'Spreadsheet belum memiliki tautan Google Drive.');
+                }}
+              >
+                <View style={styles.fileRow}>
+                  <View style={[styles.iconCircle, { backgroundColor: '#d1fae5' }]}>
+                    <Ionicons name="grid" size={24} color="#059669" />
+                  </View>
+                  <View style={styles.fileInfo}>
+                    <Text style={styles.fileName}>{item.title}</Text>
+                    {item.description ? (
+                      <Text style={styles.descText} numberOfLines={2}>
+                        {item.description}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.uploaderText}>Dibuat oleh: {item.creator_name}</Text>
+                  </View>
+                  {item.url ? (
+                    <View style={[styles.downloadBtn, { backgroundColor: '#ecfdf5' }]}>
+                      <Ionicons name="open-outline" size={18} color="#059669" />
+                    </View>
+                  ) : null}
+                </View>
+              </Card>
+            )}
+          />
+        )
       )}
+
+      {/* Modal Create Folder / Google Doc / Google Sheet */}
+      <Modal visible={showCreateModal} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>
+              {createType === 'folder'
+                ? 'Buat Folder Baru'
+                : createType === 'gdoc'
+                ? 'Buat Google Docs Baru'
+                : 'Buat Google Sheets Baru'}
+            </Text>
+
+            <Text style={styles.inputLabel}>Judul / Nama</Text>
+            <TextInput
+              style={styles.textInput}
+              placeholder={
+                createType === 'folder'
+                  ? 'Contoh: Dokumen Kontrak 2026'
+                  : 'Masukkan judul dokumen...'
+              }
+              value={newTitle}
+              onChangeText={setNewTitle}
+            />
+
+            {createType !== 'folder' && (
+              <>
+                <Text style={styles.inputLabel}>Deskripsi (Opsional)</Text>
+                <TextInput
+                  style={[styles.textInput, { height: 70, textAlignVertical: 'top' }]}
+                  placeholder="Deskripsi singkat..."
+                  multiline
+                  value={newDesc}
+                  onChangeText={setNewDesc}
+                />
+              </>
+            )}
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setShowCreateModal(false)}
+              >
+                <Text style={styles.cancelBtnText}>Batal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: primaryColor }]}
+                onPress={handleCreateSubmit}
+                disabled={isCreating}
+              >
+                <Text style={styles.saveBtnText}>
+                  {isCreating ? 'Menyimpan...' : 'Simpan'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -275,41 +806,116 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8fafc',
   },
-  uploadBanner: {
+  hubTabs: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     backgroundColor: '#ffffff',
-    marginHorizontal: 20,
-    marginTop: 14,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    gap: 8,
   },
-  uploadInfo: {
+  hubTabBtn: {
     flex: 1,
-    marginRight: 10,
-  },
-  driveStatusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 3,
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+    gap: 5,
   },
-  driveStatusText: {
+  hubTabText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  hubTabTextActive: {
+    color: '#ffffff',
+  },
+  breadcrumbBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  breadcrumbRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  breadcrumbItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    gap: 4,
+  },
+  breadcrumbText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  actionBtnsRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginLeft: 8,
+  },
+  newFolderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    gap: 4,
+  },
+  newFolderText: {
     fontSize: 11,
     fontWeight: '700',
-    textTransform: 'uppercase',
   },
-  uploadTitle: {
-    fontSize: 14,
+  uploadSmallBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    gap: 4,
+  },
+  uploadSmallText: {
+    fontSize: 11,
     fontWeight: '700',
-    color: '#0f172a',
+    color: '#ffffff',
   },
-  uploadSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
+  categoryScrollWrap: {
+    backgroundColor: '#ffffff',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+  },
+  categoryScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  catChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+  },
+  catChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#475569',
   },
   loadingBox: {
     flex: 1,
@@ -317,7 +923,54 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   listContent: {
-    padding: 20,
+    padding: 16,
+  },
+  foldersSection: {
+    marginBottom: 12,
+  },
+  sectionSmallTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748b',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  folderGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+  },
+  folderCard: {
+    width: '48.5%',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  folderCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  folderIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  folderTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a',
+  },
+  folderMeta: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
   },
   fileCard: {
     padding: 14,
@@ -328,17 +981,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   iconCircle: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: 12,
-    backgroundColor: '#eff6ff',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   thumbnailImg: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: 12,
     marginRight: 12,
     backgroundColor: '#e2e8f0',
@@ -357,6 +1009,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     marginBottom: 2,
+    gap: 6,
   },
   storageChip: {
     flexDirection: 'row',
@@ -364,7 +1017,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
-    marginRight: 8,
   },
   driveChip: {
     backgroundColor: '#ecfdf5',
@@ -376,27 +1028,127 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
   },
+  catBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  catBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
   fileMeta: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#64748b',
+  },
+  folderTagText: {
+    fontSize: 11,
+    color: '#d97706',
+    fontWeight: '600',
+    marginTop: 2,
   },
   descText: {
     fontSize: 12,
-    color: '#334155',
+    color: '#475569',
     marginTop: 2,
   },
   uploaderText: {
     fontSize: 11,
     color: '#94a3b8',
-    marginTop: 2,
+    marginTop: 3,
+  },
+  fileActionsCol: {
+    marginLeft: 8,
+    alignItems: 'center',
   },
   downloadBtn: {
-    width: 38,
-    height: 38,
+    width: 34,
+    height: 34,
     borderRadius: 10,
     backgroundColor: '#f1f5f9',
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 8,
+  },
+  googleBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 14,
+  },
+  googleBannerTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#1e40af',
+  },
+  googleBannerSub: {
+    fontSize: 11,
+    color: '#1d4ed8',
+    marginTop: 2,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 18,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 14,
+  },
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 6,
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0f172a',
+    marginBottom: 14,
+    backgroundColor: '#f8fafc',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+    marginTop: 4,
+  },
+  cancelBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#f1f5f9',
+  },
+  cancelBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  saveBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  saveBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
   },
 });

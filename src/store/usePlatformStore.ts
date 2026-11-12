@@ -8,6 +8,22 @@ export interface ThemePaletteItem {
   name: string;
 }
 
+export interface PlatformModules {
+  attendance: boolean;
+  leave: boolean;
+  event: boolean;
+  todo: boolean;
+  note: boolean;
+  announcement: boolean;
+  file_manager: boolean;
+  project_timesheet: boolean;
+  ticket: boolean;
+  timeline: boolean;
+  message: boolean;
+  expense: boolean;
+  invoice: boolean;
+}
+
 export interface PlatformSettings {
   app_title: string;
   footer_copyright_text: string;
@@ -26,6 +42,21 @@ export interface PlatformSettings {
   currency_symbol: string;
   accepted_file_formats: string;
   google_drive_enabled: boolean;
+  google_docs_enabled: boolean;
+  google_sheets_enabled: boolean;
+  google_meet_enabled: boolean;
+  google_calendar_enabled: boolean;
+  modules: PlatformModules;
+  active_plugins: string[];
+  auto_attendance: {
+    auto_clock_in_on_signin: boolean;
+    auto_clock_out_on_signout: boolean;
+  };
+  show_in_kanban: string[];
+  show_the_status_checkbox_in_tasks_list: boolean;
+  show_time_with_task_start_date_and_deadline: boolean;
+  project_tab_order: string[];
+  rows_per_page: number;
   theme_palette: ThemePaletteItem[];
 }
 
@@ -54,17 +85,60 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   currency_symbol: 'Rp. ',
   accepted_file_formats: 'jpg,jpeg,png,pdf,doc,docx,xlsx,zip',
   google_drive_enabled: true,
+  google_docs_enabled: true,
+  google_sheets_enabled: true,
+  google_meet_enabled: true,
+  google_calendar_enabled: true,
+  modules: {
+    attendance: true,
+    leave: true,
+    event: true,
+    todo: true,
+    note: true,
+    announcement: true,
+    file_manager: true,
+    project_timesheet: true,
+    ticket: true,
+    timeline: true,
+    message: false,
+    expense: false,
+    invoice: false,
+  },
+  active_plugins: [
+    'Google_Docs_Integration',
+    'Google_Sheets_Integration',
+    'Google_Meet_Integration',
+    'Auto_Attendance',
+    'Banner_Manager',
+  ],
+  auto_attendance: {
+    auto_clock_in_on_signin: false,
+    auto_clock_out_on_signout: false,
+  },
+  show_in_kanban: ['start_date', 'deadline'],
+  show_the_status_checkbox_in_tasks_list: true,
+  show_time_with_task_start_date_and_deadline: true,
+  project_tab_order: ['overview', 'tasks_list', 'tasks_kanban', 'milestones', 'files', 'notes', 'timesheets'],
+  rows_per_page: 25,
   theme_palette: [
     { code: 'F2F2F2', hex: '#00628d', name: 'Default (Indodefence Blue)' },
+    { code: '1d2632', hex: '#1d2632', name: 'Dark Slate' },
     { code: '2471a3', hex: '#2471a3', name: 'Ocean Blue' },
     { code: '2e86c1', hex: '#2e86c1', name: 'Sky Blue' },
     { code: '5d78ff', hex: '#5d78ff', name: 'Royal Indigo' },
     { code: '17a589', hex: '#17a589', name: 'Emerald Teal' },
-    { code: '83c340', hex: '#83c340', name: 'Fresh Green' },
+    { code: '4a9d27', hex: '#4a9d27', name: 'Forest Green' },
+    { code: '83c340', hex: '#83c340', name: 'Fresh Lime Green' },
     { code: 'd68910', hex: '#d68910', name: 'Amber Gold' },
+    { code: 'e67e22', hex: '#e67e22', name: 'Sunset Orange' },
+    { code: 'f1c40f', hex: '#f1c40f', name: 'Golden Yellow' },
     { code: 'a93226', hex: '#a93226', name: 'Crimson Red' },
+    { code: 'e74c3c', hex: '#e74c3c', name: 'Coral Red' },
+    { code: 'd83672', hex: '#d83672', name: 'Magenta Rose' },
     { code: '884ea0', hex: '#884ea0', name: 'Amethyst Purple' },
-    { code: '2e4053', hex: '#2e4053', name: 'Midnight Slate' },
+    { code: '2e4053', hex: '#2e4053', name: 'Midnight Navy' },
+    { code: '5f6a6a', hex: '#5f6a6a', name: 'Cool Graphite' },
+    { code: '839192', hex: '#839192', name: 'Silver Slate' },
   ],
 };
 
@@ -77,7 +151,6 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
   fetchPlatformSettings: async () => {
     set({ isLoading: true });
     try {
-      // Load cached first if available
       const cached = await AsyncStorage.getItem(STORAGE_KEY);
       if (cached) {
         try {
