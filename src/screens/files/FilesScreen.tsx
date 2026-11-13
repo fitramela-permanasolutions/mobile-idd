@@ -31,6 +31,7 @@ import {
 } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type ActiveHubTab = 'files' | 'gdocs' | 'gsheets';
 
@@ -220,9 +221,15 @@ export const FilesScreen = () => {
 
       const apiBase = await getCurrentBaseUrl();
       const serverRoot = apiBase.replace(/\/api\/v1\/?$/, '');
-      const targetUrl = item.download_url?.startsWith('http')
+      let targetUrl = item.download_url?.startsWith('http')
         ? item.download_url
         : `${serverRoot}${item.download_url || `/api/v1/files/${item.id}/download?type=${item.type}`}`;
+
+      const token = await AsyncStorage.getItem('auth_token');
+      if (token && targetUrl.includes('/download')) {
+        const separator = targetUrl.includes('?') ? '&' : '?';
+        targetUrl = `${targetUrl}${separator}token=${encodeURIComponent(token)}`;
+      }
 
       await Linking.openURL(targetUrl);
     } catch {
