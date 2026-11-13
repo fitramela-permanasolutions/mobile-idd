@@ -29,7 +29,7 @@ export const TasksScreen = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [statuses, setStatuses] = useState<TaskStatus[]>([]);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
-  const [onlyMyTasks, setOnlyMyTasks] = useState(false);
+  const [onlyMyTasks, setOnlyMyTasks] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 

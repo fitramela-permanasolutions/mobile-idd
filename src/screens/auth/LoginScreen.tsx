@@ -8,8 +8,6 @@ import {
   ScrollView,
   SafeAreaView,
   TouchableOpacity,
-  Modal,
-  Alert,
   Image,
   ImageBackground,
 } from 'react-native';
@@ -18,7 +16,6 @@ import { Button } from '../../components/Button';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePlatformStore } from '../../store/usePlatformStore';
 import { Ionicons } from '@expo/vector-icons';
-import { getCurrentBaseUrl, updateBaseUrl } from '../../api/client';
 
 export const LoginScreen = () => {
   const [email, setEmail] = useState('melania.fitra@permanasolutions.com');
@@ -29,49 +26,17 @@ export const LoginScreen = () => {
   const primaryColor = settings.primary_color || '#00628d';
   const [logoError, setLogoError] = useState(false);
 
-  // Server URL Configuration State
-  const [serverUrl, setServerUrl] = useState('');
-  const [showServerModal, setShowServerModal] = useState(false);
-  const [testStatus, setTestStatus] = useState<string | null>(null);
-  const [isTesting, setIsTesting] = useState(false);
-
   useEffect(() => {
-    getCurrentBaseUrl().then((url) => setServerUrl(url));
     fetchPlatformSettings();
   }, [fetchPlatformSettings]);
+
+  useEffect(() => {
+    setLogoError(false);
+  }, [settings.site_logo_url]);
 
   const handleLogin = async () => {
     if (!email || !password) return;
     await login(email.trim(), password);
-  };
-
-  const handleTestConnection = async () => {
-    if (!serverUrl.trim()) return;
-    setIsTesting(true);
-    setTestStatus(null);
-    try {
-      const baseUrl = serverUrl.trim().replace(/\/api\/v1\/?$/, '');
-      const healthUrl = `${baseUrl}/health`;
-      const res = await fetch(healthUrl, { method: 'GET' });
-      if (res.ok) {
-        setTestStatus('✅ Berhasil Terhubung ke Server!');
-      } else {
-        setTestStatus(`⚠️ Server merespon status HTTP ${res.status}`);
-      }
-    } catch (err: any) {
-      setTestStatus(`❌ Gagal: ${err.message || 'Network unreachable'}`);
-    } finally {
-      setIsTesting(false);
-    }
-  };
-
-  const handleSaveServerUrl = async () => {
-    if (!serverUrl.trim()) return;
-    await updateBaseUrl(serverUrl.trim());
-    await fetchPlatformSettings();
-    setShowServerModal(false);
-    setTestStatus(null);
-    Alert.alert('Sukses', `Alamat server API berhasil diubah ke:\n${serverUrl.trim()}`);
   };
 
   const content = (
@@ -84,7 +49,7 @@ export const LoginScreen = () => {
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Dynamic Logo & App Title from DB (permana_settings) */}
+          {/* Dynamic Logo & App Title */}
           <View style={styles.header}>
             {settings.show_logo_in_signin_page && settings.site_logo_url && !logoError ? (
               <View style={styles.logoCard}>
@@ -96,7 +61,12 @@ export const LoginScreen = () => {
                 />
               </View>
             ) : (
-              <View style={[styles.logoBadge, { backgroundColor: primaryColor, shadowColor: primaryColor }]}>
+              <View
+                style={[
+                  styles.logoBadge,
+                  { backgroundColor: primaryColor, shadowColor: primaryColor },
+                ]}
+              >
                 <Ionicons name="layers" size={36} color="#ffffff" />
               </View>
             )}
@@ -113,7 +83,12 @@ export const LoginScreen = () => {
 
             {error && (
               <View style={styles.errorBox}>
-                <Ionicons name="alert-circle" size={18} color="#ef4444" style={{ marginRight: 6 }} />
+                <Ionicons
+                  name="alert-circle"
+                  size={18}
+                  color="#ef4444"
+                  style={{ marginRight: 6 }}
+                />
                 <Text style={styles.errorText}>{error}</Text>
               </View>
             )}
@@ -155,110 +130,9 @@ export const LoginScreen = () => {
               size="large"
               style={{ backgroundColor: primaryColor }}
             />
-
-            {/* Server Settings Button */}
-            <TouchableOpacity
-              style={styles.serverSettingsBtn}
-              onPress={() => setShowServerModal(true)}
-            >
-              <Ionicons name="server-outline" size={15} color="#64748b" style={{ marginRight: 6 }} />
-              <Text style={styles.serverSettingsText} numberOfLines={1}>
-                Server: {serverUrl || 'Default'}
-              </Text>
-              <Ionicons name="settings-outline" size={14} color="#64748b" style={{ marginLeft: 4 }} />
-            </TouchableOpacity>
-
-            {/* Quick Info Hint */}
-            <View style={styles.hintContainer}>
-              <View style={styles.hintRow}>
-                <Ionicons
-                  name={settings.google_drive_enabled ? 'logo-google' : 'cloud-done-outline'}
-                  size={14}
-                  color={primaryColor}
-                  style={{ marginRight: 6 }}
-                />
-                <Text style={styles.hintTitle}>
-                  {settings.google_drive_enabled
-                    ? 'Google Drive Storage & MySQL Terintegrasi'
-                    : 'Database MySQL Terintegrasi'}
-                </Text>
-              </View>
-              <Text style={styles.hintText}>
-                Tema & logo disinkronisasi otomatis dari pengaturan platform ({settings.app_title})
-              </Text>
-            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* Server Config Modal */}
-      <Modal
-        visible={showServerModal}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setShowServerModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Ionicons name="server" size={24} color={primaryColor} style={{ marginRight: 8 }} />
-              <Text style={styles.modalTitle}>Konfigurasi Server API</Text>
-            </View>
-
-            <Text style={styles.modalDescription}>
-              Jika menggunakan HP fisik (Expo Go), pastikan menggunakan IP Laptop di Wi-Fi yang sama (bukan localhost).
-            </Text>
-
-            <Input
-              label="Base URL API"
-              placeholder="http://192.168.77.175:5000/api/v1"
-              value={serverUrl}
-              onChangeText={(text) => {
-                setServerUrl(text);
-                setTestStatus(null);
-              }}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            {testStatus && (
-              <View
-                style={[
-                  styles.testStatusBox,
-                  testStatus.startsWith('✅') ? styles.statusSuccess : styles.statusError,
-                ]}
-              >
-                <Text style={styles.statusText}>{testStatus}</Text>
-              </View>
-            )}
-
-            <View style={styles.modalButtons}>
-              <Button
-                title={isTesting ? 'Menguji...' : 'Tes Koneksi'}
-                variant="outline"
-                onPress={handleTestConnection}
-                isLoading={isTesting}
-                style={{ flex: 1, marginRight: 8 }}
-              />
-              <Button
-                title="Simpan"
-                onPress={handleSaveServerUrl}
-                style={{ flex: 1, backgroundColor: primaryColor }}
-              />
-            </View>
-
-            <TouchableOpacity
-              style={styles.closeModalBtn}
-              onPress={() => {
-                setShowServerModal(false);
-                setTestStatus(null);
-              }}
-            >
-              <Text style={styles.closeModalText}>Tutup</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 

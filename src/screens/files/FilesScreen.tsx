@@ -194,8 +194,12 @@ export const FilesScreen = () => {
         }
 
         const uploadRes: any = await api.uploadFile(formData);
+        const activeUploadPath =
+          uploadRes?.data?.upload_doc_path || settings.upload_doc_path || '../paas/files';
         const storageLabel =
-          uploadRes?.data?.service_type === 'google' ? 'Google Drive' : 'Server Penyimpanan';
+          uploadRes?.data?.service_type === 'google'
+            ? 'Google Drive'
+            : `Server Penyimpanan (${activeUploadPath})`;
         Alert.alert('Sukses', `File berhasil diunggah ke ${storageLabel}.`);
         await loadData();
       }
@@ -637,7 +641,7 @@ export const FilesScreen = () => {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.googleBannerTitle}>Google Docs Terintegrasi</Text>
                   <Text style={styles.googleBannerSub}>
-                    Kolaborasi dokumen real-time (`permana_google_docs`)
+                    Kolaborasi dokumen real-time secara langsung
                   </Text>
                 </View>
                 <Button
@@ -697,7 +701,7 @@ export const FilesScreen = () => {
                     Google Sheets Terintegrasi
                   </Text>
                   <Text style={[styles.googleBannerSub, { color: '#047857' }]}>
-                    Data vendor, peserta pameran & laporan (`permana_google_sheets`)
+                    Data vendor, peserta pameran & laporan spreadsheet
                   </Text>
                 </View>
                 <Button

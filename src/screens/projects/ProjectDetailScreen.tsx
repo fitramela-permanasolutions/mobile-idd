@@ -106,7 +106,10 @@ export const ProjectDetailScreen = () => {
             {/* Info Card */}
             <Card style={styles.card}>
               <View style={styles.statusRow}>
-                <Badge label={project?.status || 'Open'} color={primaryColor} />
+                <Badge
+                  label={project?.status_title || project?.status || 'Open'}
+                  color={primaryColor}
+                />
                 <Text style={styles.clientLabel}>{project?.client_name}</Text>
               </View>
 

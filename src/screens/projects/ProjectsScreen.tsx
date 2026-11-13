@@ -128,7 +128,10 @@ export const ProjectsScreen = () => {
               }
             >
               <View style={styles.cardHeader}>
-                <Badge label={item.status} color={getStatusColor(item.status)} />
+                <Badge
+                  label={item.status_title || item.status}
+                  color={getStatusColor(item.status)}
+                />
                 <Text style={styles.clientText}>{item.client_name}</Text>
               </View>
 

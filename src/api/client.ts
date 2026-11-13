@@ -109,14 +109,20 @@ export const api = {
     apiClient.get('/attendance/history', { params }),
 
   // Projects
-  getProjects: (params?: { status?: string }) => apiClient.get('/projects', { params }),
+  getProjects: (params?: { status?: string; onlyMyProjects?: boolean }) =>
+    apiClient.get('/projects', { params }),
   getProjectById: (id: number) => apiClient.get(`/projects/${id}`),
 
   // Tasks, Checklists & Comments
   getTaskStatuses: () => apiClient.get('/tasks/statuses'),
   getTaskPriorities: () => apiClient.get('/tasks/priorities'),
-  getTasks: (params?: { projectId?: number; statusId?: number; assignedTo?: number; onlyMyTasks?: boolean }) =>
-    apiClient.get('/tasks', { params }),
+  getTasks: (params?: {
+    projectId?: number;
+    statusId?: number;
+    assignedTo?: number;
+    onlyMyTasks?: boolean;
+    activeOnly?: boolean;
+  }) => apiClient.get('/tasks', { params }),
   getTaskById: (id: number) => apiClient.get(`/tasks/${id}`),
   updateTaskStatus: (id: number, statusId: number) => apiClient.patch(`/tasks/${id}/status`, { statusId }),
   addTaskChecklist: (id: number, title: string) => apiClient.post(`/tasks/${id}/checklists`, { title }),
@@ -197,10 +203,27 @@ export const api = {
   createTicket: (data: { title: string; description: string; ticketTypeId: number }) =>
     apiClient.post('/workspace/tickets', data),
 
-  // Platform Settings (Theme, Logo, App Title, Modules, Google Drive status)
+  // Platform Settings (Theme, Logo, App Title, Upload Doc Path, Background Login)
   getPlatformSettings: () => apiClient.get('/settings/platform'),
-  updatePlatformSettings: (data: { default_theme_color?: string; pwa_theme_color?: string; app_title?: string }) =>
-    apiClient.put('/settings/platform', data),
+  updatePlatformSettings: (data: {
+    default_theme_color?: string;
+    pwa_theme_color?: string;
+    app_title?: string;
+    footer_copyright_text?: string;
+    upload_doc_path?: string;
+    show_logo_in_signin_page?: boolean;
+    show_background_image_in_signin_page?: boolean;
+  }) => apiClient.put('/settings/platform', data),
+  updateUploadDocPath: (upload_doc_path: string) =>
+    apiClient.put('/settings/upload-path', { upload_doc_path }),
+  uploadLogo: (formData: FormData) =>
+    apiClient.post('/settings/upload-logo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+  uploadSigninBackground: (formData: FormData) =>
+    apiClient.post('/settings/upload-background', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
 };
 
 export default api;

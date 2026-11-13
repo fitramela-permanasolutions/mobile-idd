@@ -36,6 +36,7 @@ export interface PlatformSettings {
   show_background_image_in_signin_page: boolean;
   show_logo_in_signin_page: boolean;
   show_theme_color_changer: boolean;
+  upload_doc_path: string;
   timezone: string;
   date_format: string;
   time_format: string;
@@ -65,6 +66,7 @@ interface PlatformState {
   isLoading: boolean;
   fetchPlatformSettings: () => Promise<void>;
   updateThemeColor: (colorCode: string, hexColor: string) => Promise<void>;
+  setPlatformSettings: (nextSettings: Partial<PlatformSettings>) => Promise<void>;
 }
 
 const DEFAULT_SETTINGS: PlatformSettings = {
@@ -79,6 +81,7 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   show_background_image_in_signin_page: true,
   show_logo_in_signin_page: true,
   show_theme_color_changer: true,
+  upload_doc_path: '../paas/files',
   timezone: 'Asia/Jakarta',
   date_format: 'd-m-Y',
   time_format: '24_hours',
@@ -196,5 +199,11 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
     } catch {
       // Optimistic local state remains active
     }
+  },
+
+  setPlatformSettings: async (nextSettings: Partial<PlatformSettings>) => {
+    const updated = { ...get().settings, ...nextSettings };
+    set({ settings: updated });
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   },
 }));

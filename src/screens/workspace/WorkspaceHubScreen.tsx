@@ -21,6 +21,8 @@ import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { api } from '../../api/client';
 import { usePlatformStore } from '../../store/usePlatformStore';
+import { useAuthStore } from '../../store/useAuthStore';
+import { isAdminOrSuperAdmin } from '../../utils/rbac';
 import {
   GoogleMeetItem,
   LeaveItem,
@@ -37,6 +39,8 @@ export const WorkspaceHubScreen = () => {
   const route = useRoute<any>();
   const initialTab: HubTab = route.params?.initialTab || 'google';
   const { settings } = usePlatformStore();
+  const { user } = useAuthStore();
+  const isAdmin = isAdminOrSuperAdmin(user);
   const primaryColor = settings.primary_color || '#00628d';
 
   const [activeTab, setActiveTab] = useState<HubTab>(initialTab);
@@ -281,60 +285,62 @@ export const WorkspaceHubScreen = () => {
           {/* TAB 1: GOOGLE MEET & OAUTH STATUS */}
           {activeTab === 'google' && (
             <>
-              <Card style={styles.sectionCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>Status Koneksi Google API</Text>
-                    <Text style={styles.cardSub}>
-                      Sinkronisasi OAuth2 Drive, Docs, Sheets, Meet & Calendar
-                    </Text>
-                  </View>
-                  <Ionicons name="logo-google" size={24} color={primaryColor} />
-                </View>
-
-                {[
-                  { key: 'drive', label: 'Google Drive Storage', data: googleStatus?.drive },
-                  { key: 'docs', label: 'Google Docs Plugin', data: googleStatus?.docs },
-                  { key: 'sheets', label: 'Google Sheets Plugin', data: googleStatus?.sheets },
-                  { key: 'meet', label: 'Google Meet Plugin', data: googleStatus?.meet },
-                  { key: 'calendar', label: 'Google Calendar Sync', data: googleStatus?.calendar },
-                ].map((svc) => {
-                  const isLive = svc.data?.token_valid;
-                  return (
-                    <View key={svc.key} style={styles.serviceRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.serviceName}>{svc.label}</Text>
-                        <Text
-                          style={[
-                            styles.serviceStatusText,
-                            { color: isLive ? '#059669' : '#d97706' },
-                          ]}
-                        >
-                          {isLive
-                            ? '● Token OAuth2 Aktif'
-                            : '● Mode Public Link / Perlu Re-Otorisasi OAuth'}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        style={[
-                          styles.oauthBtn,
-                          { borderColor: isLive ? '#10b981' : primaryColor },
-                        ]}
-                        onPress={() => handleReAuthorizeGoogle(svc.key as any)}
-                      >
-                        <Text
-                          style={[
-                            styles.oauthBtnText,
-                            { color: isLive ? '#059669' : primaryColor },
-                          ]}
-                        >
-                          {isLive ? 'Perbarui' : 'Otorisasi'}
-                        </Text>
-                      </TouchableOpacity>
+              {isAdmin && (
+                <Card style={styles.sectionCard}>
+                  <View style={styles.cardHeaderRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.cardTitle}>Status Koneksi Google API</Text>
+                      <Text style={styles.cardSub}>
+                        Sinkronisasi OAuth2 Drive, Docs, Sheets, Meet & Calendar
+                      </Text>
                     </View>
-                  );
-                })}
-              </Card>
+                    <Ionicons name="logo-google" size={24} color={primaryColor} />
+                  </View>
+
+                  {[
+                    { key: 'drive', label: 'Google Drive Storage', data: googleStatus?.drive },
+                    { key: 'docs', label: 'Google Docs Plugin', data: googleStatus?.docs },
+                    { key: 'sheets', label: 'Google Sheets Plugin', data: googleStatus?.sheets },
+                    { key: 'meet', label: 'Google Meet Plugin', data: googleStatus?.meet },
+                    { key: 'calendar', label: 'Google Calendar Sync', data: googleStatus?.calendar },
+                  ].map((svc) => {
+                    const isLive = svc.data?.token_valid;
+                    return (
+                      <View key={svc.key} style={styles.serviceRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.serviceName}>{svc.label}</Text>
+                          <Text
+                            style={[
+                              styles.serviceStatusText,
+                              { color: isLive ? '#059669' : '#d97706' },
+                            ]}
+                          >
+                            {isLive
+                              ? '● Token OAuth2 Aktif'
+                              : '● Mode Public Link / Perlu Re-Otorisasi OAuth'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[
+                            styles.oauthBtn,
+                            { borderColor: isLive ? '#10b981' : primaryColor },
+                          ]}
+                          onPress={() => handleReAuthorizeGoogle(svc.key as any)}
+                        >
+                          <Text
+                            style={[
+                              styles.oauthBtnText,
+                              { color: isLive ? '#059669' : primaryColor },
+                            ]}
+                          >
+                            {isLive ? 'Perbarui' : 'Otorisasi'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </Card>
+              )}
 
               <View style={styles.listHeader}>
                 <Text style={styles.listTitle}>Jadwal Google Meet ({meets.length})</Text>

@@ -5,8 +5,11 @@ export interface User {
   email: string;
   user_type: 'staff' | 'client' | 'lead';
   is_admin: boolean;
-  job_title: string;
+  role_id?: number;
   role_title?: string;
+  role?: string;
+  client_id?: number;
+  job_title: string;
   image?: string | null;
   phone?: string | null;
   address?: string | null;
@@ -85,7 +88,10 @@ export interface Project {
   deadline?: string | null;
   status: 'open' | 'completed' | 'hold' | 'canceled';
   status_id: number;
+  status_title?: string;
+  client_id?: number;
   client_name: string;
+  created_by?: number;
   total_tasks: number;
   completed_tasks: number;
   progress: number;

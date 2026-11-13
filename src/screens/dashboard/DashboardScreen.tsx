@@ -19,8 +19,9 @@ import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { api } from '../../api/client';
 import { Project, Task } from '../../types/index';
-import { useNavigation } from '@react-navigation/native';
-import { formatTime } from '../../utils/formatDate';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { formatTime, formatDate } from '../../utils/formatDate';
+import { getUserRoleLabel } from '../../utils/rbac';
 
 export const DashboardScreen = () => {
   const navigation = useNavigation<any>();
@@ -40,30 +41,42 @@ export const DashboardScreen = () => {
 
   const loadDashboardData = useCallback(async () => {
     try {
-      await Promise.all([checkStatus(), fetchPlatformSettings()]);
+      await Promise.allSettled([checkStatus(), fetchPlatformSettings()]);
 
-      const [projectsRes, tasksRes, notifRes, annRes]: any = await Promise.all([
-        api.getProjects({ status: 'open' }),
-        api.getTasks({ onlyMyTasks: true }),
+      const [projectsRes, tasksRes, notifRes, annRes] = await Promise.allSettled([
+        api.getProjects({ status: 'open', onlyMyProjects: true }),
+        api.getTasks({ onlyMyTasks: true, activeOnly: true }),
         api.getNotifications({ limit: 1 }),
         api.getBannersAndAnnouncements(),
       ]);
 
-      if (projectsRes?.data) setActiveProjects(projectsRes.data.slice(0, 3));
-      if (tasksRes?.data) setMyTasks(tasksRes.data.slice(0, 4));
-      if (notifRes?.data) setUnreadNotifications(notifRes.data.unread_count || 0);
-      if (annRes?.data) {
-        setAnnouncements(annRes.data.announcements || []);
-        setBanners(annRes.data.banners || []);
+      if (projectsRes.status === 'fulfilled' && (projectsRes.value as any)?.data) {
+        setActiveProjects((projectsRes.value as any).data.slice(0, 5));
+      }
+      if (tasksRes.status === 'fulfilled' && (tasksRes.value as any)?.data) {
+        setMyTasks((tasksRes.value as any).data.slice(0, 5));
+      }
+      if (notifRes.status === 'fulfilled' && (notifRes.value as any)?.data) {
+        setUnreadNotifications((notifRes.value as any).data.unread_count || 0);
+      }
+      if (annRes.status === 'fulfilled' && (annRes.value as any)?.data) {
+        setAnnouncements((annRes.value as any).data.announcements || []);
+        setBanners((annRes.value as any).data.banners || []);
       }
     } catch {
       // Continue with available state
     }
-  }, [checkStatus, fetchPlatformSettings]);
+  }, [checkStatus, fetchPlatformSettings, user?.id]);
 
   useEffect(() => {
     loadDashboardData();
   }, [loadDashboardData]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDashboardData();
+    }, [loadDashboardData])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -96,7 +109,7 @@ export const DashboardScreen = () => {
               Halo, {user?.first_name?.trim() || 'Rekan'} 👋
             </Text>
             <Text style={styles.jobTitle} numberOfLines={1}>
-              {user?.job_title || settings.footer_copyright_text}
+              {user?.job_title || getUserRoleLabel(user)}
             </Text>
           </View>
         </View>
@@ -306,7 +319,7 @@ export const DashboardScreen = () => {
 
         {/* My Tasks Preview */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Tugas Perlu Dikerjakan</Text>
+          <Text style={styles.sectionTitle}>List Tugas yang Perlu Dikerjakan</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Tasks')}>
             <Text style={[styles.seeAllText, { color: primaryColor }]}>Lihat Semua</Text>
           </TouchableOpacity>
@@ -314,7 +327,10 @@ export const DashboardScreen = () => {
 
         {myTasks.length === 0 ? (
           <Card style={styles.emptyCard}>
-            <Text style={styles.emptyCardText}>Belum ada tugas yang ditugaskan kepada Anda.</Text>
+            <Ionicons name="checkmark-done-circle-outline" size={28} color="#94a3b8" />
+            <Text style={[styles.emptyCardText, { marginTop: 6 }]}>
+              Tidak ada tugas aktif yang perlu dikerjakan saat ini.
+            </Text>
           </Card>
         ) : (
           myTasks.map((task) => (
@@ -324,16 +340,34 @@ export const DashboardScreen = () => {
               onPress={() => navigation.navigate('TaskDetail', { taskId: task.id })}
             >
               <View style={styles.taskCardHeader}>
-                <Badge label={task.status_title} color={task.status_color} />
-                <Text style={styles.taskProjectTitle}>{task.project_title}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Badge label={task.status_title || 'To Do'} color={task.status_color || primaryColor} />
+                  {task.priority_title ? (
+                    <Badge
+                      label={task.priority_title}
+                      color={task.priority_color || '#f59e0b'}
+                    />
+                  ) : null}
+                </View>
+                <Text style={styles.taskProjectTitle} numberOfLines={1}>
+                  {task.project_title}
+                </Text>
               </View>
               <Text style={styles.taskTitle}>{task.title}</Text>
-              {task.deadline && (
+              <View style={styles.taskFooterBetween}>
                 <View style={styles.taskFooter}>
-                  <Ionicons name="calendar-outline" size={14} color="#64748b" />
-                  <Text style={styles.taskDeadline}>Batas waktu: {task.deadline}</Text>
+                  <Ionicons name="person-circle-outline" size={15} color="#64748b" />
+                  <Text style={styles.taskDeadline} numberOfLines={1}>
+                    {task.assigned_to_name || `${user?.first_name || ''} ${user?.last_name || ''}`.trim()}
+                  </Text>
                 </View>
-              )}
+                {task.deadline ? (
+                  <View style={styles.taskFooter}>
+                    <Ionicons name="calendar-outline" size={14} color="#64748b" />
+                    <Text style={styles.taskDeadline}>{formatDate(task.deadline)}</Text>
+                  </View>
+                ) : null}
+              </View>
             </Card>
           ))
         )}
@@ -346,36 +380,56 @@ export const DashboardScreen = () => {
           </TouchableOpacity>
         </View>
 
-        {activeProjects.map((project) => (
-          <Card
-            key={project.id}
-            style={styles.projectCard}
-            onPress={() =>
-              navigation.navigate('ProjectDetail', { projectId: project.id, title: project.title })
-            }
-          >
-            <View style={styles.projectCardHeader}>
-              <Text style={styles.projectName}>{project.title}</Text>
-              <Text style={styles.projectClient}>{project.client_name}</Text>
-            </View>
-            <View style={styles.progressBarBg}>
-              <View
-                style={[
-                  styles.progressBarFill,
-                  { width: `${project.progress}%`, backgroundColor: primaryColor },
-                ]}
-              />
-            </View>
-            <View style={styles.projectFooter}>
-              <Text style={[styles.progressText, { color: primaryColor }]}>
-                {project.progress}% Selesai
-              </Text>
-              <Text style={styles.taskCountText}>
-                {project.completed_tasks}/{project.total_tasks} Tugas
-              </Text>
-            </View>
+        {activeProjects.length === 0 ? (
+          <Card style={styles.emptyCard}>
+            <Ionicons name="briefcase-outline" size={26} color="#94a3b8" />
+            <Text style={[styles.emptyCardText, { marginTop: 6 }]}>
+              Belum ada project berjalan yang terkait dengan akun Anda.
+            </Text>
           </Card>
-        ))}
+        ) : (
+          activeProjects.map((project) => (
+            <Card
+              key={project.id}
+              style={styles.projectCard}
+              onPress={() =>
+                navigation.navigate('ProjectDetail', {
+                  projectId: project.id,
+                  title: project.title,
+                })
+              }
+            >
+              <View style={styles.projectCardHeader}>
+                <View style={styles.projectTitleRow}>
+                  <Text style={[styles.projectName, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                    {project.title}
+                  </Text>
+                  <Badge
+                    label={project.status_title || project.status || 'Open'}
+                    color={primaryColor}
+                  />
+                </View>
+                <Text style={styles.projectClient}>{project.client_name}</Text>
+              </View>
+              <View style={styles.progressBarBg}>
+                <View
+                  style={[
+                    styles.progressBarFill,
+                    { width: `${project.progress || 0}%`, backgroundColor: primaryColor },
+                  ]}
+                />
+              </View>
+              <View style={styles.projectFooter}>
+                <Text style={[styles.progressText, { color: primaryColor }]}>
+                  {project.progress || 0}% Selesai
+                </Text>
+                <Text style={styles.taskCountText}>
+                  {project.completed_tasks || 0}/{project.total_tasks || 0} Tugas
+                </Text>
+              </View>
+            </Card>
+          ))
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -617,21 +671,31 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1e293b',
   },
+  taskFooterBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 8,
+  },
   taskFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 8,
   },
   taskDeadline: {
     fontSize: 12,
     color: '#64748b',
-    marginLeft: 6,
+    marginLeft: 5,
   },
   projectCard: {
     marginBottom: 12,
   },
   projectCardHeader: {
     marginBottom: 10,
+  },
+  projectTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   projectName: {
     fontSize: 15,
