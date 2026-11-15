@@ -10,25 +10,92 @@ import {
   TouchableOpacity,
   Image,
   ImageBackground,
+  Alert,
 } from 'react-native';
 import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePlatformStore } from '../../store/usePlatformStore';
+import {
+  getCurrentBaseUrl,
+  updateBaseUrl,
+  resetBaseUrl,
+  normalizeApiBaseUrl,
+  getDefaultBaseUrl,
+} from '../../api/client';
 import { Ionicons } from '@expo/vector-icons';
 
 export const LoginScreen = () => {
-  const [email, setEmail] = useState('melania.fitra@permanasolutions.com');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const { login, isLoading, error, clearError } = useAuthStore();
   const { settings, fetchPlatformSettings } = usePlatformStore();
 
   const primaryColor = settings.primary_color || '#00628d';
   const [logoError, setLogoError] = useState(false);
 
+  // Server URL toggleable config state
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [activeApiUrl, setActiveApiUrl] = useState(getDefaultBaseUrl());
+  const [serverUrlInput, setServerUrlInput] = useState(getDefaultBaseUrl());
+  const [isTestingServer, setIsTestingServer] = useState(false);
+  const [serverTestStatus, setServerTestStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
   useEffect(() => {
     fetchPlatformSettings();
+    getCurrentBaseUrl().then((url) => {
+      setActiveApiUrl(url);
+      setServerUrlInput(url);
+    });
   }, [fetchPlatformSettings]);
+
+  const handleTestServerUrl = async () => {
+    const normalized = normalizeApiBaseUrl(serverUrlInput);
+    setServerUrlInput(normalized);
+    setIsTestingServer(true);
+    setServerTestStatus(null);
+    try {
+      const rootUrl = normalized.replace(/\/api\/v\d+\/?$/i, '');
+      const res = await fetch(`${rootUrl}/health`, { method: 'GET' });
+      if (res.ok) {
+        setServerTestStatus({ ok: true, message: '✅ Berhasil terhubung ke server!' });
+      } else {
+        setServerTestStatus({
+          ok: false,
+          message: `⚠️ Server merespon status HTTP ${res.status}`,
+        });
+      }
+    } catch (err: any) {
+      setServerTestStatus({
+        ok: false,
+        message: `❌ Gagal terhubung: ${err.message || 'Network unreachable'}`,
+      });
+    } finally {
+      setIsTestingServer(false);
+    }
+  };
+
+  const handleSaveServerUrl = async () => {
+    const normalized = await updateBaseUrl(serverUrlInput);
+    setServerUrlInput(normalized);
+    setActiveApiUrl(normalized);
+    setServerTestStatus(null);
+    await fetchPlatformSettings();
+    Alert.alert('Sukses', `Server API diatur ke:\n${normalized}`);
+    setShowServerConfig(false);
+  };
+
+  const handleResetServerUrl = async () => {
+    const defaultUrl = await resetBaseUrl();
+    setServerUrlInput(defaultUrl);
+    setActiveApiUrl(defaultUrl);
+    setServerTestStatus(null);
+    await fetchPlatformSettings();
+    Alert.alert('Reset Berhasil', `Server API dikembalikan ke default:\n${defaultUrl}`);
+  };
 
   useEffect(() => {
     setLogoError(false);
@@ -130,6 +197,87 @@ export const LoginScreen = () => {
               size="large"
               style={{ backgroundColor: primaryColor }}
             />
+
+            {/* Toggleable Server API Configuration before login */}
+            <TouchableOpacity
+              style={styles.serverSettingsBtn}
+              onPress={() => setShowServerConfig(!showServerConfig)}
+            >
+              <Ionicons
+                name="server-outline"
+                size={15}
+                color="#64748b"
+                style={{ marginRight: 6 }}
+              />
+              <Text style={styles.serverSettingsText} numberOfLines={1}>
+                Server: {activeApiUrl.replace(/^https?:\/\//i, '').replace(/\/api\/v1$/i, '')}
+              </Text>
+              <Ionicons
+                name={showServerConfig ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color="#64748b"
+                style={{ marginLeft: 4 }}
+              />
+            </TouchableOpacity>
+
+            {showServerConfig && (
+              <View style={styles.serverPanel}>
+                <Input
+                  label="Pengaturan Server API (URL Backend)"
+                  value={serverUrlInput}
+                  onChangeText={(text) => {
+                    setServerUrlInput(text);
+                    setServerTestStatus(null);
+                  }}
+                  placeholder="https://mobileserver.indodefence.net/api/v1"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={styles.serverHintText}>
+                  Default: {getDefaultBaseUrl()}
+                </Text>
+
+                {serverTestStatus && (
+                  <View
+                    style={[
+                      styles.testStatusBox,
+                      serverTestStatus.ok ? styles.statusSuccess : styles.statusError,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.statusText,
+                        { color: serverTestStatus.ok ? '#166534' : '#991b1b' },
+                      ]}
+                    >
+                      {serverTestStatus.message}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.serverBtnRow}>
+                  <Button
+                    title={isTestingServer ? 'Tes...' : 'Tes Koneksi'}
+                    variant="outline"
+                    size="small"
+                    onPress={handleTestServerUrl}
+                    isLoading={isTestingServer}
+                  />
+                  <Button
+                    title="Reset"
+                    variant="outline"
+                    size="small"
+                    onPress={handleResetServerUrl}
+                  />
+                  <Button
+                    title="Simpan"
+                    size="small"
+                    onPress={handleSaveServerUrl}
+                    style={{ backgroundColor: primaryColor }}
+                  />
+                </View>
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -367,5 +515,25 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#64748b',
     fontWeight: '600',
+  },
+  serverPanel: {
+    marginTop: 12,
+    padding: 12,
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  serverHintText: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: -6,
+    marginBottom: 10,
+  },
+  serverBtnRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    alignItems: 'center',
   },
 });

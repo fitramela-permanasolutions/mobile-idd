@@ -18,7 +18,14 @@ import { Button } from '../../components/Button';
 import { Badge } from '../../components/Badge';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePlatformStore } from '../../store/usePlatformStore';
-import { api, getCurrentBaseUrl, updateBaseUrl } from '../../api/client';
+import {
+  api,
+  getCurrentBaseUrl,
+  updateBaseUrl,
+  resetBaseUrl,
+  normalizeApiBaseUrl,
+  getDefaultBaseUrl,
+} from '../../api/client';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { isAdminOrSuperAdmin, getUserRoleLabel } from '../../utils/rbac';
@@ -63,10 +70,12 @@ export const SettingsScreen = () => {
 
   const handleTestApiConnection = async () => {
     if (!apiUrl.trim()) return;
+    const normalized = normalizeApiBaseUrl(apiUrl);
+    setApiUrl(normalized);
     setIsTestingApi(true);
     setTestApiStatus(null);
     try {
-      const baseUrl = apiUrl.trim().replace(/\/api\/v1\/?$/, '');
+      const baseUrl = normalized.replace(/\/api\/v1\/?$/, '');
       const res = await fetch(`${baseUrl}/health`, { method: 'GET' });
       if (res.ok) {
         setTestApiStatus('✅ Berhasil terhubung ke Server API!');
@@ -82,11 +91,20 @@ export const SettingsScreen = () => {
 
   const handleSaveApiUrl = async () => {
     if (!apiUrl.trim()) return;
-    await updateBaseUrl(apiUrl.trim());
+    const normalized = await updateBaseUrl(apiUrl.trim());
+    setApiUrl(normalized);
     await fetchPlatformSettings();
-    Alert.alert('Sukses', 'Alamat server API berhasil diperbarui.');
+    Alert.alert('Sukses', `Alamat server API berhasil diperbarui ke:\n${normalized}`);
     setShowApiInput(false);
     setTestApiStatus(null);
+  };
+
+  const handleResetApiUrl = async () => {
+    const defaultUrl = await resetBaseUrl();
+    setApiUrl(defaultUrl);
+    setTestApiStatus(null);
+    await fetchPlatformSettings();
+    Alert.alert('Reset Berhasil', `URL Server dikembalikan ke default (.env):\n${defaultUrl}`);
   };
 
   const handleSelectColor = async (code: string, hex: string, name: string) => {
@@ -490,10 +508,15 @@ export const SettingsScreen = () => {
                       setApiUrl(text);
                       setTestApiStatus(null);
                     }}
-                    placeholder="http://192.168.77.175:5000/api/v1"
+                    placeholder="https://mobileserver.indodefence.net/api/v1"
                     autoCapitalize="none"
                     autoCorrect={false}
                   />
+                  <Text style={styles.pathHintText}>
+                    Default (.env): {getDefaultBaseUrl()}. Anda dapat mengisi domain (mis.
+                    mobileserver.indodefence.net) atau URL lengkap; aplikasi akan melengkapi
+                    format /api/v1 otomatis.
+                  </Text>
                   {testApiStatus ? (
                     <Text style={styles.testStatusText}>{testApiStatus}</Text>
                   ) : null}
@@ -504,7 +527,12 @@ export const SettingsScreen = () => {
                       size="small"
                       onPress={handleTestApiConnection}
                       isLoading={isTestingApi}
-                      style={{ marginRight: 10 }}
+                    />
+                    <Button
+                      title="Reset Default"
+                      variant="outline"
+                      size="small"
+                      onPress={handleResetApiUrl}
                     />
                     <Button
                       title="Simpan URL Server"
@@ -850,8 +878,10 @@ const styles = StyleSheet.create({
   },
   apiActionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    marginTop: 4,
+    gap: 8,
+    marginTop: 6,
   },
   testStatusText: {
     fontSize: 12,

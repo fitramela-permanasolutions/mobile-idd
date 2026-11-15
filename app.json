@@ -45,6 +45,7 @@
       ]
     ],
     "extra": {
+      "apiUrl": "https://mobileserver.indodefence.net/api/v1",
       "eas": {
         "projectId": "1f8c550c-5e26-41df-8e64-ad6185527b2b"
       }

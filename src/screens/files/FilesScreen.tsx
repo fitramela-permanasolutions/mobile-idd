@@ -14,6 +14,7 @@ import {
   ScrollView,
   Modal,
   TextInput,
+  Share,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Header } from '../../components/Header';
@@ -55,6 +56,9 @@ export const FilesScreen = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [previewItem, setPreviewItem] = useState<DocumentFile | null>(null);
+  const [serverRootUrl, setServerRootUrl] = useState<string>('https://mobileserver.indodefence.net');
 
   // Modals for creating Folder / Google Doc / Google Sheet
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -67,6 +71,9 @@ export const FilesScreen = () => {
 
   const loadData = useCallback(async () => {
     try {
+      const apiBase = await getCurrentBaseUrl();
+      setServerRootUrl(apiBase.replace(/\/api\/v\d+\/?$/i, ''));
+
       if (activeTab === 'files') {
         const [foldersRes, categoriesRes, filesRes]: any = await Promise.all([
           api.getFolders({ parentId: currentFolderId, context: 'file_manager' }),
@@ -211,34 +218,64 @@ export const FilesScreen = () => {
     }
   };
 
-  const handleOpenFile = async (item: DocumentFile) => {
+  const getResolvedPreviewUri = (item: DocumentFile | null): string | null => {
+    if (!item || !item.preview_url) return null;
+    if (item.preview_url.startsWith('http')) return item.preview_url;
+    return `${serverRootUrl}${item.preview_url}`;
+  };
+
+  const buildDownloadUrl = async (item: DocumentFile): Promise<string> => {
+    if (item.service_type === 'google' && item.file_id) {
+      return `https://drive.google.com/file/d/${item.file_id}/view`;
+    }
+    const apiBase = await getCurrentBaseUrl();
+    const serverRoot = apiBase.replace(/\/api\/v\d+\/?$/i, '');
+    const token = await AsyncStorage.getItem('auth_token');
+    const tokenQuery = token ? `&token=${encodeURIComponent(token)}` : '';
+    return `${serverRoot}/api/v1/files/${item.id}/download?type=${item.type}${tokenQuery}`;
+  };
+
+  const handleOpenFile = (item: DocumentFile) => {
+    setPreviewItem(item);
+  };
+
+  const handleDownloadFile = async (item: DocumentFile) => {
+    if (downloadingId === item.id) return;
+    setDownloadingId(item.id);
     try {
       if (item.service_type === 'google' && item.file_id) {
         const driveViewUrl = `https://drive.google.com/file/d/${item.file_id}/view`;
+        setPreviewItem(null);
         await Linking.openURL(driveViewUrl);
         return;
       }
 
-      const apiBase = await getCurrentBaseUrl();
-      const serverRoot = apiBase.replace(/\/api\/v1\/?$/, '');
-      let targetUrl = item.download_url?.startsWith('http')
-        ? item.download_url
-        : `${serverRoot}${item.download_url || `/api/v1/files/${item.id}/download?type=${item.type}`}`;
+      // Pre-check physical file availability inside app so broken files never show raw JSON in browser
+      await api.checkFileDownload(item.id, item.type);
 
-      const token = await AsyncStorage.getItem('auth_token');
-      if (token && targetUrl.includes('/download')) {
-        const separator = targetUrl.includes('?') ? '&' : '?';
-        targetUrl = `${targetUrl}${separator}token=${encodeURIComponent(token)}`;
-      }
-
+      const targetUrl = await buildDownloadUrl(item);
+      setPreviewItem(null);
       await Linking.openURL(targetUrl);
-    } catch {
+    } catch (err: any) {
       Alert.alert(
-        'Detail Berkas',
-        `Nama: ${item.original_name}\nUkuran: ${item.file_size_formatted}\nPenyimpanan: ${
-          item.service_type === 'google' ? 'Google Drive' : 'Local Server'
-        }`
+        'Berkas Tidak Tersedia',
+        err?.message || 'Berkas fisik tidak ditemukan di penyimpanan server.'
       );
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleShareFile = async (item: DocumentFile) => {
+    try {
+      const shareUrl = await buildDownloadUrl(item);
+      await Share.share({
+        title: item.original_name,
+        message: `${item.original_name}\n${shareUrl}`,
+        url: shareUrl,
+      });
+    } catch {
+      // ignore cancelled share
     }
   };
 
@@ -531,12 +568,14 @@ export const FilesScreen = () => {
                   onAction={handlePickAndUpload}
                 />
               }
-              renderItem={({ item }) => (
+              renderItem={({ item }) => {
+                const thumbUri = item.is_image ? getResolvedPreviewUri(item) : null;
+                return (
                 <Card style={styles.fileCard} onPress={() => handleOpenFile(item)}>
                   <View style={styles.fileRow}>
-                    {item.is_image && item.preview_url && item.service_type === 'google' ? (
+                    {thumbUri ? (
                       <Image
-                        source={{ uri: item.preview_url }}
+                        source={{ uri: thumbUri }}
                         style={styles.thumbnailImg}
                         resizeMode="cover"
                       />
@@ -608,15 +647,20 @@ export const FilesScreen = () => {
                     <View style={styles.fileActionsCol}>
                       <TouchableOpacity
                         style={styles.downloadBtn}
-                        onPress={() => handleOpenFile(item)}
+                        onPress={() => handleDownloadFile(item)}
+                        disabled={downloadingId === item.id}
                       >
-                        <Ionicons
-                          name={
-                            item.service_type === 'google' ? 'open-outline' : 'download-outline'
-                          }
-                          size={18}
-                          color={primaryColor}
-                        />
+                        {downloadingId === item.id ? (
+                          <ActivityIndicator size="small" color={primaryColor} />
+                        ) : (
+                          <Ionicons
+                            name={
+                              item.service_type === 'google' ? 'open-outline' : 'download-outline'
+                            }
+                            size={18}
+                            color={primaryColor}
+                          />
+                        )}
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.downloadBtn, { marginTop: 6, backgroundColor: '#fef2f2' }]}
@@ -627,7 +671,8 @@ export const FilesScreen = () => {
                     </View>
                   </View>
                 </Card>
-              )}
+                );
+              }}
             />
           )}
         </>
@@ -805,6 +850,130 @@ export const FilesScreen = () => {
                 </Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* In-App File Preview & Action Modal */}
+      <Modal
+        visible={Boolean(previewItem)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewItem(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.previewModalBox}>
+            {previewItem ? (
+              <>
+                <View style={styles.previewHeader}>
+                  <Text style={styles.previewTitle} numberOfLines={2}>
+                    {previewItem.original_name}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.previewCloseIconBtn}
+                    onPress={() => setPreviewItem(null)}
+                  >
+                    <Ionicons name="close" size={20} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+
+                {previewItem.is_image && getResolvedPreviewUri(previewItem) ? (
+                  <View style={styles.previewImageContainer}>
+                    <Image
+                      source={{ uri: getResolvedPreviewUri(previewItem)! }}
+                      style={styles.previewFullImage}
+                      resizeMode="contain"
+                    />
+                  </View>
+                ) : (
+                  <View style={[styles.previewIconHero, { backgroundColor: `${primaryColor}14` }]}>
+                    <Ionicons
+                      name={getFileIcon(previewItem.original_name)}
+                      size={48}
+                      color={primaryColor}
+                    />
+                  </View>
+                )}
+
+                <View style={styles.previewMetaCard}>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Ukuran</Text>
+                    <Text style={styles.previewMetaValue}>{previewItem.file_size_formatted}</Text>
+                  </View>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Penyimpanan</Text>
+                    <Text style={styles.previewMetaValue}>
+                      {previewItem.service_type === 'google' ? 'Google Drive' : 'Local Server'}
+                    </Text>
+                  </View>
+                  {previewItem.category_name ? (
+                    <View style={styles.previewMetaRow}>
+                      <Text style={styles.previewMetaLabel}>Kategori</Text>
+                      <Text style={styles.previewMetaValue}>{previewItem.category_name}</Text>
+                    </View>
+                  ) : null}
+                  {previewItem.folder_title ? (
+                    <View style={styles.previewMetaRow}>
+                      <Text style={styles.previewMetaLabel}>Folder</Text>
+                      <Text style={styles.previewMetaValue}>{previewItem.folder_title}</Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Diunggah oleh</Text>
+                    <Text style={styles.previewMetaValue}>{previewItem.uploaded_by_name}</Text>
+                  </View>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Tanggal</Text>
+                    <Text style={styles.previewMetaValue}>
+                      {formatDate(previewItem.created_at)}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.previewActionsCol}>
+                  <TouchableOpacity
+                    style={[styles.previewPrimaryBtn, { backgroundColor: primaryColor }]}
+                    onPress={() => handleDownloadFile(previewItem)}
+                    disabled={downloadingId === previewItem.id}
+                  >
+                    {downloadingId === previewItem.id ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Ionicons
+                        name={
+                          previewItem.service_type === 'google'
+                            ? 'open-outline'
+                            : 'download-outline'
+                        }
+                        size={18}
+                        color="#ffffff"
+                      />
+                    )}
+                    <Text style={styles.previewPrimaryBtnText}>
+                      {downloadingId === previewItem.id
+                        ? 'Memeriksa Berkas...'
+                        : 'Unduh / Buka Berkas'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.previewSecondaryRow}>
+                    <TouchableOpacity
+                      style={styles.previewSecondaryBtn}
+                      onPress={() => handleShareFile(previewItem)}
+                    >
+                      <Ionicons name="share-social-outline" size={16} color="#334155" />
+                      <Text style={styles.previewSecondaryBtnText}>Bagikan</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.previewSecondaryBtn}
+                      onPress={() => setPreviewItem(null)}
+                    >
+                      <Text style={styles.previewSecondaryBtnText}>Tutup</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </>
+            ) : null}
           </View>
         </View>
       </Modal>
@@ -1161,5 +1330,115 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  previewModalBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 20,
+    maxHeight: '88%',
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+    gap: 10,
+  },
+  previewTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  previewCloseIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewImageContainer: {
+    width: '100%',
+    height: 210,
+    borderRadius: 14,
+    backgroundColor: '#f1f5f9',
+    overflow: 'hidden',
+    marginBottom: 14,
+  },
+  previewFullImage: {
+    width: '100%',
+    height: '100%',
+  },
+  previewIconHero: {
+    width: 88,
+    height: 88,
+    borderRadius: 22,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 14,
+  },
+  previewMetaCard: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 16,
+    gap: 6,
+  },
+  previewMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  previewMetaLabel: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  previewMetaValue: {
+    fontSize: 12,
+    color: '#0f172a',
+    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  previewActionsCol: {
+    gap: 10,
+  },
+  previewPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 12,
+  },
+  previewPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  previewSecondaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  previewSecondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9',
+  },
+  previewSecondaryBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
   },
 });

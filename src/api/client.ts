@@ -2,25 +2,50 @@ import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 
+export const DEFAULT_SERVER_URL = 'https://mobileserver.indodefence.net/api/v1';
+const CUSTOM_URL_STORAGE_KEY = 'custom_api_url_v2';
+
 /**
- * Automatically determine the backend API base URL:
- * 1. Checks Expo Metro host IP (so physical phones running Expo Go auto-connect to PC)
- * 2. Fallbacks to LAN Wi-Fi IP (192.168.77.175:5000)
+ * Normalize user-entered backend URL or domain:
+ * - Trims whitespace and trailing slashes
+ * - Prepends http:// for local/private hosts or https:// for domains if scheme missing
+ * - Appends /api/v1 if /api/v* is not present
  */
-export function getDefaultBaseUrl(): string {
-  try {
-    const hostUri = Constants.expoConfig?.hostUri || (Constants as any).manifest?.debuggerHost;
-    if (hostUri) {
-      const hostIp = hostUri.split(':')[0];
-      if (hostIp && hostIp !== 'localhost' && hostIp !== '127.0.0.1') {
-        return `http://${hostIp}:5000/api/v1`;
-      }
-    }
-  } catch {
-    // ignore
+export function normalizeApiBaseUrl(rawUrl: string): string {
+  let clean = (rawUrl || '').trim().replace(/\/+$/, '');
+  if (!clean) return DEFAULT_SERVER_URL;
+
+  if (!/^https?:\/\//i.test(clean)) {
+    const isLocalOrIp =
+      /^(localhost|127\.0\.0\.1|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/i.test(clean);
+    clean = `${isLocalOrIp ? 'http' : 'https'}://${clean}`;
   }
 
-  return 'http://192.168.77.175:5000/api/v1';
+  if (!/\/api\/v\d+$/i.test(clean) && !/\/api\/v\d+\//i.test(clean)) {
+    clean = `${clean}/api/v1`;
+  }
+
+  return clean.replace(/\/+$/, '');
+}
+
+/**
+ * Automatically determine the default backend API base URL:
+ * 1. Reads EXPO_PUBLIC_API_URL from .env / EAS build env
+ * 2. Checks app.json expo.extra.apiUrl
+ * 3. Fallbacks to https://mobileserver.indodefence.net/api/v1
+ */
+export function getDefaultBaseUrl(): string {
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl && envUrl.trim()) {
+    return normalizeApiBaseUrl(envUrl);
+  }
+
+  const extraUrl = (Constants.expoConfig?.extra as any)?.apiUrl;
+  if (extraUrl && typeof extraUrl === 'string' && extraUrl.trim()) {
+    return normalizeApiBaseUrl(extraUrl);
+  }
+
+  return DEFAULT_SERVER_URL;
 }
 
 export const apiClient = axios.create({
@@ -34,21 +59,31 @@ export const apiClient = axios.create({
 
 // Helper to get active URL
 export async function getCurrentBaseUrl(): Promise<string> {
-  const customUrl = await AsyncStorage.getItem('custom_api_url');
+  const customUrl = await AsyncStorage.getItem(CUSTOM_URL_STORAGE_KEY);
   return customUrl || apiClient.defaults.baseURL || getDefaultBaseUrl();
 }
 
 // Load custom API URL if user configured it in Settings
-export async function updateBaseUrl(newUrl: string) {
-  apiClient.defaults.baseURL = newUrl;
-  await AsyncStorage.setItem('custom_api_url', newUrl);
+export async function updateBaseUrl(newUrl: string): Promise<string> {
+  const normalized = normalizeApiBaseUrl(newUrl);
+  apiClient.defaults.baseURL = normalized;
+  await AsyncStorage.setItem(CUSTOM_URL_STORAGE_KEY, normalized);
+  return normalized;
+}
+
+// Reset API URL back to default (.env / app.json / DEFAULT_SERVER_URL)
+export async function resetBaseUrl(): Promise<string> {
+  await AsyncStorage.removeItem(CUSTOM_URL_STORAGE_KEY);
+  const defaultUrl = getDefaultBaseUrl();
+  apiClient.defaults.baseURL = defaultUrl;
+  return defaultUrl;
 }
 
 // Request Interceptor: Attach JWT Token & Optional Debug Logger
 apiClient.interceptors.request.use(
   async (config) => {
     try {
-      const customUrl = await AsyncStorage.getItem('custom_api_url');
+      const customUrl = await AsyncStorage.getItem(CUSTOM_URL_STORAGE_KEY);
       if (customUrl && config.baseURL !== customUrl) {
         config.baseURL = customUrl;
       }
@@ -157,6 +192,8 @@ export const api = {
     apiClient.patch(`/files/${id}/move`, data),
   deleteFile: (id: number, type: 'project' | 'general') =>
     apiClient.delete(`/files/${id}`, { params: { type } }),
+  checkFileDownload: (id: number, type: 'project' | 'general') =>
+    apiClient.get(`/files/${id}/download`, { params: { type, check: 1 } }),
 
   // Google Workspace Integrations (Drive, Docs, Sheets, Meet, Calendar, OAuth2)
   getGoogleStatus: () => apiClient.get('/google/status'),
