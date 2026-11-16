@@ -6,8 +6,10 @@ import {
   FlatList,
   RefreshControl,
   ActivityIndicator,
+  Modal,
+  TouchableOpacity,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
@@ -18,7 +20,9 @@ import { formatDate, formatTime } from '../../utils/formatDate';
 import { Ionicons } from '@expo/vector-icons';
 
 export const AttendanceHistoryScreen = () => {
+  const insets = useSafeAreaInsets();
   const [history, setHistory] = useState<AttendanceItem[]>([]);
+  const [selectedItem, setSelectedItem] = useState<AttendanceItem | null>(null);
   const [summary, setSummary] = useState<{ daysAttendedThisMonth: number; totalHoursThisMonth: string }>({
     daysAttendedThisMonth: 0,
     totalHoursThisMonth: '0.0',
@@ -104,7 +108,11 @@ export const AttendanceHistoryScreen = () => {
             />
           }
           renderItem={({ item }) => (
-            <Card style={styles.historyCard}>
+            <Card
+              style={styles.historyCard}
+              onPress={() => setSelectedItem(item)}
+              onLongPress={() => setSelectedItem(item)}
+            >
               <View style={styles.historyCardHeader}>
                 <View style={styles.dateBox}>
                   <Ionicons name="calendar-outline" size={16} color="#2563eb" />
@@ -139,6 +147,71 @@ export const AttendanceHistoryScreen = () => {
           )}
         />
       )}
+
+      {/* Detail Presensi Popup Modal */}
+      <Modal
+        visible={Boolean(selectedItem)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedItem(null)}
+      >
+        <TouchableOpacity
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          activeOpacity={1}
+          onPress={() => setSelectedItem(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.modalBox} onPress={() => {}}>
+            {selectedItem ? (
+              <>
+                <View style={styles.modalHeader}>
+                  <Text style={styles.modalTitle}>Detail Presensi</Text>
+                  <Badge label={selectedItem.status} color={getStatusColor(selectedItem.status)} />
+                </View>
+
+                <View style={styles.detailCard}>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Tanggal</Text>
+                    <Text style={styles.detailValue}>{formatDate(selectedItem.in_time)}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Clock In</Text>
+                    <Text style={styles.detailValue}>{formatTime(selectedItem.in_time)}</Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Clock Out</Text>
+                    <Text style={styles.detailValue}>
+                      {selectedItem.out_time ? formatTime(selectedItem.out_time) : 'Belum Clock Out'}
+                    </Text>
+                  </View>
+                  <View style={styles.detailRow}>
+                    <Text style={styles.detailLabel}>Durasi Kerja</Text>
+                    <Text style={styles.detailValue}>
+                      {selectedItem.durationFormatted || '-'}
+                    </Text>
+                  </View>
+                </View>
+
+                {selectedItem.note ? (
+                  <View style={styles.detailNoteBox}>
+                    <Text style={styles.detailLabel}>Catatan</Text>
+                    <Text style={styles.detailNoteText}>{selectedItem.note}</Text>
+                  </View>
+                ) : null}
+
+                <TouchableOpacity
+                  style={styles.closeModalBtn}
+                  onPress={() => setSelectedItem(null)}
+                >
+                  <Text style={styles.closeModalBtnText}>Tutup</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -247,5 +320,76 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
     fontStyle: 'italic',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 20,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  detailCard: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 8,
+    marginBottom: 14,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  detailLabel: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  detailValue: {
+    fontSize: 13,
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  detailNoteBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 14,
+  },
+  detailNoteText: {
+    fontSize: 13,
+    color: '#334155',
+    marginTop: 4,
+    lineHeight: 19,
+  },
+  closeModalBtn: {
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  closeModalBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

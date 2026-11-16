@@ -76,6 +76,15 @@ export const WorkspaceHubScreen = () => {
   const [selectedTypeId, setSelectedTypeId] = useState<number>(1);
   const [newTodoTitle, setNewTodoTitle] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [detailPopup, setDetailPopup] = useState<{
+    title: string;
+    badge?: string;
+    badgeColor?: string;
+    rows: Array<{ label: string; value: string }>;
+    description?: string;
+    actionLabel?: string;
+    onAction?: () => void;
+  } | null>(null);
 
   const loadTabContent = useCallback(async () => {
     try {
@@ -389,7 +398,38 @@ export const WorkspaceHubScreen = () => {
               </View>
 
               {meets.map((m) => (
-                <Card key={m.id} style={styles.itemCard}>
+                <Card
+                  key={m.id}
+                  style={styles.itemCard}
+                  onPress={() =>
+                    setDetailPopup({
+                      title: m.title,
+                      badge: 'GOOGLE MEET',
+                      badgeColor: '#059669',
+                      rows: [
+                        { label: 'Waktu Mulai', value: formatDate(m.start_time) },
+                        { label: 'Dibuat Oleh', value: m.creator_name },
+                      ],
+                      description: m.description || undefined,
+                      actionLabel: 'Gabung Google Meet',
+                      onAction: () => Linking.openURL(m.join_url),
+                    })
+                  }
+                  onLongPress={() =>
+                    setDetailPopup({
+                      title: m.title,
+                      badge: 'GOOGLE MEET',
+                      badgeColor: '#059669',
+                      rows: [
+                        { label: 'Waktu Mulai', value: formatDate(m.start_time) },
+                        { label: 'Dibuat Oleh', value: m.creator_name },
+                      ],
+                      description: m.description || undefined,
+                      actionLabel: 'Gabung Google Meet',
+                      onAction: () => Linking.openURL(m.join_url),
+                    })
+                  }
+                >
                   <View style={styles.itemTopRow}>
                     <View style={[styles.meetIcon, { backgroundColor: '#dcfce7' }]}>
                       <Ionicons name="videocam" size={20} color="#059669" />
@@ -425,7 +465,50 @@ export const WorkspaceHubScreen = () => {
               </View>
 
               {leaves.map((lv) => (
-                <Card key={lv.id} style={styles.itemCard}>
+                <Card
+                  key={lv.id}
+                  style={styles.itemCard}
+                  onPress={() =>
+                    setDetailPopup({
+                      title: `${lv.applicant_name} (${lv.total_days} Hari)`,
+                      badge: lv.status.toUpperCase(),
+                      badgeColor:
+                        lv.status === 'approved'
+                          ? '#10b981'
+                          : lv.status === 'rejected'
+                          ? '#ef4444'
+                          : '#f59e0b',
+                      rows: [
+                        { label: 'Jenis Cuti', value: lv.leave_type_title },
+                        {
+                          label: 'Periode',
+                          value: `${formatDate(lv.start_date)} s/d ${formatDate(lv.end_date)}`,
+                        },
+                      ],
+                      description: lv.reason.replace(/<[^>]*>?/gm, ''),
+                    })
+                  }
+                  onLongPress={() =>
+                    setDetailPopup({
+                      title: `${lv.applicant_name} (${lv.total_days} Hari)`,
+                      badge: lv.status.toUpperCase(),
+                      badgeColor:
+                        lv.status === 'approved'
+                          ? '#10b981'
+                          : lv.status === 'rejected'
+                          ? '#ef4444'
+                          : '#f59e0b',
+                      rows: [
+                        { label: 'Jenis Cuti', value: lv.leave_type_title },
+                        {
+                          label: 'Periode',
+                          value: `${formatDate(lv.start_date)} s/d ${formatDate(lv.end_date)}`,
+                        },
+                      ],
+                      description: lv.reason.replace(/<[^>]*>?/gm, ''),
+                    })
+                  }
+                >
                   <View style={styles.itemHeaderBetween}>
                     <Badge label={lv.leave_type_title} color={lv.leave_type_color || primaryColor} />
                     <Badge
@@ -468,6 +551,40 @@ export const WorkspaceHubScreen = () => {
                     styles.itemCard,
                     { borderLeftWidth: 4, borderLeftColor: ev.color || primaryColor },
                   ]}
+                  onPress={() =>
+                    setDetailPopup({
+                      title: ev.title,
+                      badge: 'AGENDA KALENDER',
+                      badgeColor: ev.color || primaryColor,
+                      rows: [
+                        {
+                          label: 'Tanggal',
+                          value: `${formatDate(ev.start_date)} ${ev.start_time || ''}`.trim(),
+                        },
+                        ...(ev.location ? [{ label: 'Lokasi', value: ev.location }] : []),
+                      ],
+                      description: ev.description
+                        ? ev.description.replace(/<[^>]*>?/gm, '')
+                        : undefined,
+                    })
+                  }
+                  onLongPress={() =>
+                    setDetailPopup({
+                      title: ev.title,
+                      badge: 'AGENDA KALENDER',
+                      badgeColor: ev.color || primaryColor,
+                      rows: [
+                        {
+                          label: 'Tanggal',
+                          value: `${formatDate(ev.start_date)} ${ev.start_time || ''}`.trim(),
+                        },
+                        ...(ev.location ? [{ label: 'Lokasi', value: ev.location }] : []),
+                      ],
+                      description: ev.description
+                        ? ev.description.replace(/<[^>]*>?/gm, '')
+                        : undefined,
+                    })
+                  }
                 >
                   <Text style={styles.itemTitle}>{ev.title}</Text>
                   {ev.description ? (
@@ -513,6 +630,24 @@ export const WorkspaceHubScreen = () => {
                     key={td.id}
                     style={styles.todoRow}
                     onPress={() => handleToggleTodo(td.id)}
+                    onLongPress={() =>
+                      setDetailPopup({
+                        title: td.title,
+                        badge: td.status === 'done' ? 'SELESAI' : 'BELUM SELESAI',
+                        badgeColor: td.status === 'done' ? '#10b981' : '#f59e0b',
+                        rows: [
+                          {
+                            label: 'Dibuat',
+                            value: td.created_at ? formatDate(td.created_at) : '-',
+                          },
+                        ],
+                        description: td.description || undefined,
+                        actionLabel:
+                          td.status === 'done' ? 'Tandai Belum Selesai' : 'Tandai Selesai',
+                        onAction: () => handleToggleTodo(td.id),
+                      })
+                    }
+                    delayLongPress={320}
                   >
                     <Ionicons
                       name={td.status === 'done' ? 'checkbox' : 'square-outline'}
@@ -542,7 +677,32 @@ export const WorkspaceHubScreen = () => {
               </View>
 
               {notes.map((n) => (
-                <Card key={n.id} style={styles.itemCard}>
+                <Card
+                  key={n.id}
+                  style={styles.itemCard}
+                  onPress={() =>
+                    setDetailPopup({
+                      title: n.title,
+                      badge: 'CATATAN',
+                      badgeColor: primaryColor,
+                      rows: [{ label: 'Tanggal', value: formatDate(n.created_at) }],
+                      description: n.description
+                        ? n.description.replace(/<[^>]*>?/gm, '')
+                        : undefined,
+                    })
+                  }
+                  onLongPress={() =>
+                    setDetailPopup({
+                      title: n.title,
+                      badge: 'CATATAN',
+                      badgeColor: primaryColor,
+                      rows: [{ label: 'Tanggal', value: formatDate(n.created_at) }],
+                      description: n.description
+                        ? n.description.replace(/<[^>]*>?/gm, '')
+                        : undefined,
+                    })
+                  }
+                >
                   <Text style={styles.itemTitle}>{n.title}</Text>
                   {n.description ? (
                     <Text style={styles.itemDesc}>
@@ -566,7 +726,36 @@ export const WorkspaceHubScreen = () => {
               </View>
 
               {tickets.map((tk) => (
-                <Card key={tk.id} style={styles.itemCard}>
+                <Card
+                  key={tk.id}
+                  style={styles.itemCard}
+                  onPress={() =>
+                    setDetailPopup({
+                      title: `#${tk.id} - ${tk.title}`,
+                      badge: tk.status.toUpperCase(),
+                      badgeColor: tk.status === 'closed' ? '#64748b' : '#10b981',
+                      rows: [
+                        { label: 'Kategori', value: tk.ticket_type_title },
+                        { label: 'Klien', value: tk.client_name },
+                        { label: 'Ditangani', value: tk.assigned_to_name },
+                        { label: 'Dibuat', value: formatDate(tk.created_at) },
+                      ],
+                    })
+                  }
+                  onLongPress={() =>
+                    setDetailPopup({
+                      title: `#${tk.id} - ${tk.title}`,
+                      badge: tk.status.toUpperCase(),
+                      badgeColor: tk.status === 'closed' ? '#64748b' : '#10b981',
+                      rows: [
+                        { label: 'Kategori', value: tk.ticket_type_title },
+                        { label: 'Klien', value: tk.client_name },
+                        { label: 'Ditangani', value: tk.assigned_to_name },
+                        { label: 'Dibuat', value: formatDate(tk.created_at) },
+                      ],
+                    })
+                  }
+                >
                   <View style={styles.itemHeaderBetween}>
                     <Badge label={tk.ticket_type_title} color={primaryColor} />
                     <Badge
@@ -746,6 +935,83 @@ export const WorkspaceHubScreen = () => {
       </Modal>
 
       <LiquidLoadingOverlay visible={isSubmitting} message="Menyimpan data..." />
+
+      {/* Tap / Long-Press Detail Popup Modal */}
+      <Modal
+        visible={Boolean(detailPopup)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDetailPopup(null)}
+      >
+        <TouchableOpacity
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          activeOpacity={1}
+          onPress={() => setDetailPopup(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.modalBox} onPress={() => {}}>
+            {detailPopup ? (
+              <>
+                <View style={[styles.itemHeaderBetween, { marginBottom: 10 }]}>
+                  {detailPopup.badge ? (
+                    <Badge
+                      label={detailPopup.badge}
+                      color={detailPopup.badgeColor || primaryColor}
+                    />
+                  ) : (
+                    <View />
+                  )}
+                  <TouchableOpacity onPress={() => setDetailPopup(null)}>
+                    <Ionicons name="close" size={22} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={styles.modalTitle}>{detailPopup.title}</Text>
+
+                {detailPopup.description ? (
+                  <Text style={[styles.itemDesc, { marginBottom: 14 }]}>
+                    {detailPopup.description}
+                  </Text>
+                ) : null}
+
+                {detailPopup.rows.length > 0 && (
+                  <View style={styles.detailMetaBox}>
+                    {detailPopup.rows.map((r, i) => (
+                      <View key={i} style={styles.detailMetaRow}>
+                        <Text style={styles.detailMetaLabel}>{r.label}</Text>
+                        <Text style={styles.detailMetaValue}>{r.value}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <View style={styles.modalActions}>
+                  {detailPopup.actionLabel && detailPopup.onAction && (
+                    <TouchableOpacity
+                      style={[styles.saveBtn, { backgroundColor: primaryColor }]}
+                      onPress={() => {
+                        const fn = detailPopup.onAction;
+                        setDetailPopup(null);
+                        fn?.();
+                      }}
+                    >
+                      <Text style={styles.saveText}>{detailPopup.actionLabel}</Text>
+                    </TouchableOpacity>
+                  )}
+                  <TouchableOpacity
+                    style={styles.cancelBtn}
+                    onPress={() => setDetailPopup(null)}
+                  >
+                    <Text style={styles.cancelText}>Tutup</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : null}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1021,5 +1287,32 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#00628d',
     fontWeight: '600',
+  },
+  detailMetaBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 8,
+    marginBottom: 16,
+  },
+  detailMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+  },
+  detailMetaLabel: {
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  detailMetaValue: {
+    fontSize: 12,
+    color: '#0f172a',
+    fontWeight: '700',
+    flexShrink: 1,
+    textAlign: 'right',
   },
 });

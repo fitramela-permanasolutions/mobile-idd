@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,12 +7,14 @@ import {
   RefreshControl,
   TouchableOpacity,
   Image,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAttendanceStore } from '../../store/useAttendanceStore';
 import { usePlatformStore } from '../../store/usePlatformStore';
+import { useNotificationStore } from '../../store/useNotificationStore';
 import { StatCard } from '../../components/StatCard';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
@@ -28,25 +30,49 @@ export const DashboardScreen = () => {
   const { user } = useAuthStore();
   const { isClockedIn, activeAttendance, checkStatus } = useAttendanceStore();
   const { settings, fetchPlatformSettings } = usePlatformStore();
+  const { unreadCount: unreadNotifications, fetchNotifications } = useNotificationStore();
 
   const primaryColor = settings.primary_color || '#00628d';
 
   const [refreshing, setRefreshing] = useState(false);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [activeProjects, setActiveProjects] = useState<Project[]>([]);
   const [myTasks, setMyTasks] = useState<Task[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [banners, setBanners] = useState<any[]>([]);
   const [iconError, setIconError] = useState(false);
+  const bellScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (unreadNotifications <= 0) {
+      bellScale.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bellScale, {
+          toValue: 1.14,
+          duration: 500,
+          useNativeDriver: true,
+        }),
+        Animated.timing(bellScale, {
+          toValue: 1,
+          duration: 500,
+          useNativeDriver: true,
+        }),
+        Animated.delay(1800),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [unreadNotifications, bellScale]);
 
   const loadDashboardData = useCallback(async () => {
     try {
-      await Promise.allSettled([checkStatus(), fetchPlatformSettings()]);
+      await Promise.allSettled([checkStatus(), fetchPlatformSettings(), fetchNotifications(true)]);
 
-      const [projectsRes, tasksRes, notifRes, annRes] = await Promise.allSettled([
+      const [projectsRes, tasksRes, annRes] = await Promise.allSettled([
         api.getProjects({ status: 'open', onlyMyProjects: true }),
         api.getTasks({ onlyMyTasks: true, activeOnly: true }),
-        api.getNotifications({ limit: 1 }),
         api.getBannersAndAnnouncements(),
       ]);
 
@@ -56,9 +82,6 @@ export const DashboardScreen = () => {
       if (tasksRes.status === 'fulfilled' && (tasksRes.value as any)?.data) {
         setMyTasks((tasksRes.value as any).data.slice(0, 5));
       }
-      if (notifRes.status === 'fulfilled' && (notifRes.value as any)?.data) {
-        setUnreadNotifications((notifRes.value as any).data.unread_count || 0);
-      }
       if (annRes.status === 'fulfilled' && (annRes.value as any)?.data) {
         setAnnouncements((annRes.value as any).data.announcements || []);
         setBanners((annRes.value as any).data.banners || []);
@@ -66,7 +89,7 @@ export const DashboardScreen = () => {
     } catch {
       // Continue with available state
     }
-  }, [checkStatus, fetchPlatformSettings, user?.id]);
+  }, [checkStatus, fetchPlatformSettings, fetchNotifications, user?.id]);
 
   useEffect(() => {
     loadDashboardData();
@@ -118,10 +141,14 @@ export const DashboardScreen = () => {
           style={[styles.notifBtn, { backgroundColor: `${primaryColor}12` }]}
           onPress={() => navigation.navigate('Notifications')}
         >
-          <Ionicons name="notifications-outline" size={22} color={primaryColor} />
+          <Animated.View style={{ transform: [{ scale: bellScale }] }}>
+            <Ionicons name="notifications-outline" size={22} color={primaryColor} />
+          </Animated.View>
           {unreadNotifications > 0 && (
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>{unreadNotifications}</Text>
+              <Text style={styles.badgeText}>
+                {unreadNotifications > 99 ? '99+' : unreadNotifications}
+              </Text>
             </View>
           )}
         </TouchableOpacity>

@@ -30,6 +30,7 @@
     "react-native-safe-area-context": "^5.1.1",
     "react-native-screens": "^4.4.0",
     "react-native-svg": "^15.16.1",
+    "react-native-webview": "^14.0.1",
     "zustand": "^4.5.5"
   },
   "devDependencies": {

@@ -7,8 +7,9 @@ import {
   RefreshControl,
   TouchableOpacity,
   ActivityIndicator,
+  Modal,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
@@ -21,10 +22,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePlatformStore } from '../../store/usePlatformStore';
 
 export const ProjectsScreen = () => {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const { settings } = usePlatformStore();
   const primaryColor = settings.primary_color || '#00628d';
   const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -130,6 +133,7 @@ export const ProjectsScreen = () => {
                   title: item.title,
                 })
               }
+              onLongPress={() => setSelectedProject(item)}
             >
               <View style={styles.cardHeader}>
                 <Badge
@@ -178,6 +182,84 @@ export const ProjectsScreen = () => {
           )}
         />
       )}
+
+      {/* Long-Press Quick Project Detail Popup */}
+      <Modal
+        visible={Boolean(selectedProject)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedProject(null)}
+      >
+        <TouchableOpacity
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          activeOpacity={1}
+          onPress={() => setSelectedProject(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.modalBox} onPress={() => {}}>
+            {selectedProject ? (
+              <>
+                <View style={styles.cardHeader}>
+                  <Badge
+                    label={selectedProject.status_title || selectedProject.status}
+                    color={getStatusColor(selectedProject.status)}
+                  />
+                  <Text style={styles.clientText}>{selectedProject.client_name}</Text>
+                </View>
+
+                <Text style={styles.modalTitle}>{selectedProject.title}</Text>
+                {selectedProject.description ? (
+                  <Text style={styles.modalDesc}>
+                    {selectedProject.description.replace(/<[^>]*>?/gm, '')}
+                  </Text>
+                ) : null}
+
+                <View style={styles.modalMetaBox}>
+                  <Text style={styles.modalMetaLine}>
+                    Progress: <Text style={styles.modalMetaBold}>{selectedProject.progress}%</Text>
+                  </Text>
+                  <Text style={styles.modalMetaLine}>
+                    Tugas:{' '}
+                    <Text style={styles.modalMetaBold}>
+                      {selectedProject.completed_tasks}/{selectedProject.total_tasks} Selesai
+                    </Text>
+                  </Text>
+                  {selectedProject.deadline ? (
+                    <Text style={styles.modalMetaLine}>
+                      Deadline:{' '}
+                      <Text style={styles.modalMetaBold}>
+                        {formatDate(selectedProject.deadline)}
+                      </Text>
+                    </Text>
+                  ) : null}
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.modalPrimaryBtn, { backgroundColor: primaryColor }]}
+                  onPress={() => {
+                    const p = selectedProject;
+                    setSelectedProject(null);
+                    navigation.navigate('ProjectDetail', {
+                      projectId: p.id,
+                      title: p.title,
+                    });
+                  }}
+                >
+                  <Text style={styles.modalPrimaryBtnText}>Buka Detail Project</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalCloseBtn}
+                  onPress={() => setSelectedProject(null)}
+                >
+                  <Text style={styles.modalCloseBtnText}>Tutup</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -289,5 +371,67 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
     marginLeft: 6,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 8,
+  },
+  modalDesc: {
+    fontSize: 13,
+    color: '#475569',
+    lineHeight: 19,
+    marginBottom: 14,
+  },
+  modalMetaBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 6,
+    marginBottom: 16,
+  },
+  modalMetaLine: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+  modalMetaBold: {
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  modalPrimaryBtn: {
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  modalPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  modalCloseBtn: {
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+    backgroundColor: '#f1f5f9',
+  },
+  modalCloseBtnText: {
+    color: '#334155',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

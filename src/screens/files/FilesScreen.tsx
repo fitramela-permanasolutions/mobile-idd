@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
+import { WebView } from 'react-native-webview';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
@@ -62,6 +63,23 @@ export const FilesScreen = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [previewItem, setPreviewItem] = useState<DocumentFile | null>(null);
+  const [selectedFolder, setSelectedFolder] = useState<FolderItem | null>(null);
+  const [activeDocEditor, setActiveDocEditor] = useState<{
+    kind: 'gdoc' | 'gsheet';
+    item: GoogleDocItem | GoogleSheetItem;
+    mode: 'edit' | 'preview';
+  } | null>(null);
+  const [selectedGoogleItem, setSelectedGoogleItem] = useState<{
+    kind: 'gdoc' | 'gsheet';
+    item: GoogleDocItem | GoogleSheetItem;
+  } | null>(null);
+  const [editingGoogleMeta, setEditingGoogleMeta] = useState<{
+    kind: 'gdoc' | 'gsheet';
+    id: number;
+    title: string;
+    description: string;
+  } | null>(null);
+  const [isSavingMeta, setIsSavingMeta] = useState(false);
   const [serverRootUrl, setServerRootUrl] = useState<string>('https://mobileserver.indodefence.net');
 
   // Modals for creating Folder / Google Doc / Google Sheet
@@ -306,6 +324,47 @@ export const FilesScreen = () => {
     );
   };
 
+  const handleSaveGoogleMeta = async () => {
+    if (!editingGoogleMeta || !editingGoogleMeta.title.trim()) {
+      Alert.alert('Perhatian', 'Judul wajib diisi.');
+      return;
+    }
+    setIsSavingMeta(true);
+    try {
+      if (editingGoogleMeta.kind === 'gdoc') {
+        await api.updateGoogleDoc(editingGoogleMeta.id, {
+          title: editingGoogleMeta.title.trim(),
+          description: editingGoogleMeta.description.trim(),
+        });
+      } else {
+        await api.updateGoogleSheet(editingGoogleMeta.id, {
+          title: editingGoogleMeta.title.trim(),
+          description: editingGoogleMeta.description.trim(),
+        });
+      }
+      setEditingGoogleMeta(null);
+      Alert.alert('Sukses', 'Informasi dokumen berhasil diperbarui.');
+      await loadData();
+    } catch (err: any) {
+      Alert.alert('Gagal', err.message || 'Gagal memperbarui dokumen.');
+    } finally {
+      setIsSavingMeta(false);
+    }
+  };
+
+  const getGoogleEmbedUrl = (
+    rawUrl: string | null | undefined,
+    mode: 'edit' | 'preview'
+  ): string | null => {
+    if (!rawUrl) return null;
+    if (mode === 'preview') {
+      return rawUrl.replace(/\/edit(\?.*)?$/i, '/preview');
+    }
+    return rawUrl.includes('/preview')
+      ? rawUrl.replace(/\/preview(\?.*)?$/i, '/edit')
+      : rawUrl;
+  };
+
   const getFileIcon = (name: string): keyof typeof Ionicons.glyphMap => {
     const ext = name.split('.').pop()?.toLowerCase();
     switch (ext) {
@@ -540,6 +599,8 @@ export const FilesScreen = () => {
                           key={folder.id}
                           style={styles.folderCard}
                           onPress={() => handleEnterFolder(folder)}
+                          onLongPress={() => setSelectedFolder(folder)}
+                          delayLongPress={320}
                         >
                           <View style={styles.folderCardTop}>
                             <View style={[styles.folderIconBox, { backgroundColor: '#fef3c7' }]}>
@@ -580,7 +641,11 @@ export const FilesScreen = () => {
               renderItem={({ item }) => {
                 const thumbUri = item.is_image ? getResolvedPreviewUri(item) : null;
                 return (
-                <Card style={styles.fileCard} onPress={() => handleOpenFile(item)}>
+                <Card
+                  style={styles.fileCard}
+                  onPress={() => handleOpenFile(item)}
+                  onLongPress={() => handleOpenFile(item)}
+                >
                   <View style={styles.fileRow}>
                     {thumbUri ? (
                       <Image
@@ -689,7 +754,7 @@ export const FilesScreen = () => {
         /* GOOGLE DOCS TAB */
         isLoading ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color="#2563eb" />
+            <LiquidLogoLoader message="Memuat Google Docs..." />
           </View>
         ) : (
           <FlatList
@@ -706,7 +771,7 @@ export const FilesScreen = () => {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.googleBannerTitle}>Google Docs Terintegrasi</Text>
                   <Text style={styles.googleBannerSub}>
-                    Kolaborasi dokumen real-time secara langsung
+                    Ketuk untuk membuka editor langsung • Tahan untuk detail
                   </Text>
                 </View>
                 <Button
@@ -720,9 +785,18 @@ export const FilesScreen = () => {
               <Card
                 style={styles.fileCard}
                 onPress={() => {
-                  if (item.url) Linking.openURL(item.url);
-                  else Alert.alert(item.title, item.description || 'Dokumen belum memiliki tautan Google Drive.');
+                  const targetUrl = item.url || item.open_url;
+                  if (targetUrl) {
+                    setActiveDocEditor({
+                      kind: 'gdoc',
+                      item: { ...item, url: targetUrl },
+                      mode: 'edit',
+                    });
+                  } else {
+                    setSelectedGoogleItem({ kind: 'gdoc', item });
+                  }
                 }}
+                onLongPress={() => setSelectedGoogleItem({ kind: 'gdoc', item })}
               >
                 <View style={styles.fileRow}>
                   <View style={[styles.iconCircle, { backgroundColor: '#dbeafe' }]}>
@@ -737,11 +811,12 @@ export const FilesScreen = () => {
                     ) : null}
                     <Text style={styles.uploaderText}>Dibuat oleh: {item.creator_name}</Text>
                   </View>
-                  {item.url ? (
-                    <View style={[styles.downloadBtn, { backgroundColor: '#eff6ff' }]}>
-                      <Ionicons name="open-outline" size={18} color="#2563eb" />
-                    </View>
-                  ) : null}
+                  <TouchableOpacity
+                    style={[styles.downloadBtn, { backgroundColor: '#eff6ff' }]}
+                    onPress={() => setSelectedGoogleItem({ kind: 'gdoc', item })}
+                  >
+                    <Ionicons name="create-outline" size={18} color="#2563eb" />
+                  </TouchableOpacity>
                 </View>
               </Card>
             )}
@@ -751,7 +826,7 @@ export const FilesScreen = () => {
         /* GOOGLE SHEETS TAB */
         isLoading ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color="#059669" />
+            <LiquidLogoLoader message="Memuat Google Sheets..." />
           </View>
         ) : (
           <FlatList
@@ -770,7 +845,7 @@ export const FilesScreen = () => {
                     Google Sheets Terintegrasi
                   </Text>
                   <Text style={[styles.googleBannerSub, { color: '#047857' }]}>
-                    Data vendor, peserta pameran & laporan spreadsheet
+                    Ketuk untuk membuka editor langsung • Tahan untuk detail
                   </Text>
                 </View>
                 <Button
@@ -784,9 +859,18 @@ export const FilesScreen = () => {
               <Card
                 style={styles.fileCard}
                 onPress={() => {
-                  if (item.url) Linking.openURL(item.url);
-                  else Alert.alert(item.title, item.description || 'Spreadsheet belum memiliki tautan Google Drive.');
+                  const targetUrl = item.url || item.open_url;
+                  if (targetUrl) {
+                    setActiveDocEditor({
+                      kind: 'gsheet',
+                      item: { ...item, url: targetUrl },
+                      mode: 'edit',
+                    });
+                  } else {
+                    setSelectedGoogleItem({ kind: 'gsheet', item });
+                  }
                 }}
+                onLongPress={() => setSelectedGoogleItem({ kind: 'gsheet', item })}
               >
                 <View style={styles.fileRow}>
                   <View style={[styles.iconCircle, { backgroundColor: '#d1fae5' }]}>
@@ -801,11 +885,12 @@ export const FilesScreen = () => {
                     ) : null}
                     <Text style={styles.uploaderText}>Dibuat oleh: {item.creator_name}</Text>
                   </View>
-                  {item.url ? (
-                    <View style={[styles.downloadBtn, { backgroundColor: '#ecfdf5' }]}>
-                      <Ionicons name="open-outline" size={18} color="#059669" />
-                    </View>
-                  ) : null}
+                  <TouchableOpacity
+                    style={[styles.downloadBtn, { backgroundColor: '#ecfdf5' }]}
+                    onPress={() => setSelectedGoogleItem({ kind: 'gsheet', item })}
+                  >
+                    <Ionicons name="create-outline" size={18} color="#059669" />
+                  </TouchableOpacity>
                 </View>
               </Card>
             )}
@@ -887,6 +972,349 @@ export const FilesScreen = () => {
       </Modal>
 
       <LiquidLoadingOverlay visible={isUploading} message="Mengunggah berkas..." />
+
+      {/* Long-Press Folder Detail Modal */}
+      <Modal
+        visible={Boolean(selectedFolder)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedFolder(null)}
+      >
+        <TouchableOpacity
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          activeOpacity={1}
+          onPress={() => setSelectedFolder(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.previewModalBox} onPress={() => {}}>
+            {selectedFolder ? (
+              <>
+                <View style={styles.previewHeader}>
+                  <Text style={styles.previewTitle}>{selectedFolder.title}</Text>
+                  <TouchableOpacity
+                    style={styles.previewCloseIconBtn}
+                    onPress={() => setSelectedFolder(null)}
+                  >
+                    <Ionicons name="close" size={20} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.previewMetaCard}>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Subfolder</Text>
+                    <Text style={styles.previewMetaValue}>{selectedFolder.subfolder_count}</Text>
+                  </View>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Jumlah Berkas</Text>
+                    <Text style={styles.previewMetaValue}>{selectedFolder.file_count}</Text>
+                  </View>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Dibuat oleh</Text>
+                    <Text style={styles.previewMetaValue}>{selectedFolder.creator_name}</Text>
+                  </View>
+                </View>
+                <View style={styles.previewActionsCol}>
+                  <TouchableOpacity
+                    style={[styles.previewPrimaryBtn, { backgroundColor: primaryColor }]}
+                    onPress={() => {
+                      const f = selectedFolder;
+                      setSelectedFolder(null);
+                      handleEnterFolder(f);
+                    }}
+                  >
+                    <Ionicons name="folder-open-outline" size={18} color="#ffffff" />
+                    <Text style={styles.previewPrimaryBtnText}>Buka Folder</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.previewSecondaryBtn}
+                    onPress={() => {
+                      const f = selectedFolder;
+                      setSelectedFolder(null);
+                      handleToggleStarFolder(f);
+                    }}
+                  >
+                    <Ionicons
+                      name={selectedFolder.is_starred ? 'star' : 'star-outline'}
+                      size={16}
+                      color="#f59e0b"
+                    />
+                    <Text style={styles.previewSecondaryBtnText}>
+                      {selectedFolder.is_starred ? 'Hapus dari Favorit' : 'Tandai Favorit'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : null}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Google Docs / Sheets Long-Press Detail & Edit Popup */}
+      <Modal
+        visible={Boolean(selectedGoogleItem)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedGoogleItem(null)}
+      >
+        <TouchableOpacity
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          activeOpacity={1}
+          onPress={() => setSelectedGoogleItem(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.previewModalBox} onPress={() => {}}>
+            {selectedGoogleItem ? (
+              <>
+                <View style={styles.previewHeader}>
+                  <Text style={styles.previewTitle}>{selectedGoogleItem.item.title}</Text>
+                  <TouchableOpacity
+                    style={styles.previewCloseIconBtn}
+                    onPress={() => setSelectedGoogleItem(null)}
+                  >
+                    <Ionicons name="close" size={20} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+                <View style={styles.previewMetaCard}>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Jenis</Text>
+                    <Text style={styles.previewMetaValue}>
+                      {selectedGoogleItem.kind === 'gdoc' ? 'Google Docs' : 'Google Sheets'}
+                    </Text>
+                  </View>
+                  <View style={styles.previewMetaRow}>
+                    <Text style={styles.previewMetaLabel}>Pembuat</Text>
+                    <Text style={styles.previewMetaValue}>
+                      {selectedGoogleItem.item.creator_name}
+                    </Text>
+                  </View>
+                  {selectedGoogleItem.item.description ? (
+                    <Text style={[styles.descText, { marginTop: 4 }]}>
+                      {selectedGoogleItem.item.description}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={styles.previewActionsCol}>
+                  {(selectedGoogleItem.item.url || selectedGoogleItem.item.open_url) && (
+                    <TouchableOpacity
+                      style={[
+                        styles.previewPrimaryBtn,
+                        {
+                          backgroundColor:
+                            selectedGoogleItem.kind === 'gdoc' ? '#2563eb' : '#059669',
+                        },
+                      ]}
+                      onPress={() => {
+                        const target = selectedGoogleItem;
+                        const targetUrl = target.item.url || target.item.open_url;
+                        setSelectedGoogleItem(null);
+                        setActiveDocEditor({
+                          kind: target.kind,
+                          item: { ...target.item, url: targetUrl },
+                          mode: 'edit',
+                        });
+                      }}
+                    >
+                      <Ionicons name="create-outline" size={18} color="#ffffff" />
+                      <Text style={styles.previewPrimaryBtnText}>Buka Editor In-App</Text>
+                    </TouchableOpacity>
+                  )}
+                  <View style={styles.previewSecondaryRow}>
+                    <TouchableOpacity
+                      style={styles.previewSecondaryBtn}
+                      onPress={() => {
+                        const target = selectedGoogleItem;
+                        setSelectedGoogleItem(null);
+                        setEditingGoogleMeta({
+                          kind: target.kind,
+                          id: target.item.id,
+                          title: target.item.title,
+                          description: target.item.description || '',
+                        });
+                      }}
+                    >
+                      <Ionicons name="pencil-outline" size={16} color="#334155" />
+                      <Text style={styles.previewSecondaryBtnText}>Edit Info</Text>
+                    </TouchableOpacity>
+                    {(selectedGoogleItem.item.url || selectedGoogleItem.item.open_url) && (
+                      <TouchableOpacity
+                        style={styles.previewSecondaryBtn}
+                        onPress={() => {
+                          const targetUrl =
+                            selectedGoogleItem.item.url || selectedGoogleItem.item.open_url;
+                          setSelectedGoogleItem(null);
+                          if (targetUrl) Linking.openURL(targetUrl).catch(() => {});
+                        }}
+                      >
+                        <Ionicons name="open-outline" size={16} color="#334155" />
+                        <Text style={styles.previewSecondaryBtnText}>Browser</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </>
+            ) : null}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Edit Google Doc / Sheet Metadata Modal */}
+      <Modal
+        visible={Boolean(editingGoogleMeta)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditingGoogleMeta(null)}
+      >
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <View
+            style={[
+              styles.modalOverlay,
+              { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+            ]}
+          >
+            <TouchableWithoutFeedback onPress={() => {}}>
+              <View style={styles.modalBox}>
+                <Text style={styles.modalTitle}>
+                  Edit {editingGoogleMeta?.kind === 'gdoc' ? 'Google Docs' : 'Google Sheets'}
+                </Text>
+                <Text style={styles.inputLabel}>Judul</Text>
+                <TextInput
+                  style={styles.textInput}
+                  value={editingGoogleMeta?.title || ''}
+                  onChangeText={(t) =>
+                    setEditingGoogleMeta((prev) => (prev ? { ...prev, title: t } : prev))
+                  }
+                />
+                <Text style={styles.inputLabel}>Deskripsi</Text>
+                <TextInput
+                  style={[styles.textInput, { height: 80, textAlignVertical: 'top' }]}
+                  multiline
+                  value={editingGoogleMeta?.description || ''}
+                  onChangeText={(d) =>
+                    setEditingGoogleMeta((prev) => (prev ? { ...prev, description: d } : prev))
+                  }
+                />
+                <View style={styles.modalActions}>
+                  <TouchableOpacity
+                    style={styles.cancelBtn}
+                    onPress={() => setEditingGoogleMeta(null)}
+                  >
+                    <Text style={styles.cancelBtnText}>Batal</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.saveBtn, { backgroundColor: primaryColor }]}
+                    onPress={handleSaveGoogleMeta}
+                    disabled={isSavingMeta}
+                  >
+                    <Text style={styles.saveBtnText}>
+                      {isSavingMeta ? 'Menyimpan...' : 'Simpan'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Full-Screen In-App Google Docs & Sheets Editor / Preview WebView Modal */}
+      <Modal
+        visible={Boolean(activeDocEditor)}
+        animationType="slide"
+        onRequestClose={() => setActiveDocEditor(null)}
+      >
+        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+          {activeDocEditor ? (
+            <>
+              <View style={styles.editorHeader}>
+                <TouchableOpacity
+                  style={styles.editorBackBtn}
+                  onPress={() => setActiveDocEditor(null)}
+                >
+                  <Ionicons name="close" size={22} color="#0f172a" />
+                </TouchableOpacity>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.editorTitle} numberOfLines={1}>
+                    {activeDocEditor.item.title}
+                  </Text>
+                  <Text style={styles.editorSubtitle}>
+                    {activeDocEditor.kind === 'gdoc' ? 'Google Docs Editor' : 'Google Sheets Editor'}
+                  </Text>
+                </View>
+                <View style={styles.editorModeGroup}>
+                  <TouchableOpacity
+                    style={[
+                      styles.editorModeBtn,
+                      activeDocEditor.mode === 'edit' && { backgroundColor: primaryColor },
+                    ]}
+                    onPress={() =>
+                      setActiveDocEditor((prev) => (prev ? { ...prev, mode: 'edit' } : prev))
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.editorModeText,
+                        activeDocEditor.mode === 'edit' && { color: '#ffffff' },
+                      ]}
+                    >
+                      Editor
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.editorModeBtn,
+                      activeDocEditor.mode === 'preview' && { backgroundColor: primaryColor },
+                    ]}
+                    onPress={() =>
+                      setActiveDocEditor((prev) => (prev ? { ...prev, mode: 'preview' } : prev))
+                    }
+                  >
+                    <Text
+                      style={[
+                        styles.editorModeText,
+                        activeDocEditor.mode === 'preview' && { color: '#ffffff' },
+                      ]}
+                    >
+                      Preview
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  style={styles.editorExtBtn}
+                  onPress={() => {
+                    const url = activeDocEditor.item.url || activeDocEditor.item.open_url;
+                    if (url) Linking.openURL(url).catch(() => {});
+                  }}
+                >
+                  <Ionicons name="open-outline" size={20} color={primaryColor} />
+                </TouchableOpacity>
+              </View>
+
+              <WebView
+                source={{
+                  uri:
+                    getGoogleEmbedUrl(
+                      activeDocEditor.item.url || activeDocEditor.item.open_url,
+                      activeDocEditor.mode
+                    ) || 'https://docs.google.com',
+                }}
+                startInLoadingState
+                javaScriptEnabled
+                domStorageEnabled
+                thirdPartyCookiesEnabled
+                sharedCookiesEnabled
+                renderLoading={() => (
+                  <View style={styles.webViewLoading}>
+                    <LiquidLogoLoader message="Membuka editor Google..." />
+                  </View>
+                )}
+              />
+            </>
+          ) : null}
+        </SafeAreaView>
+      </Modal>
 
       {/* In-App File Preview & Action Modal */}
       <Modal
@@ -1490,5 +1918,69 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#334155',
+  },
+  editorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    gap: 8,
+  },
+  editorBackBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editorTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  editorSubtitle: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  editorModeGroup: {
+    flexDirection: 'row',
+    backgroundColor: '#f1f5f9',
+    borderRadius: 8,
+    padding: 2,
+  },
+  editorModeBtn: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 6,
+  },
+  editorModeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  editorExtBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  webViewLoading: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#ffffff',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

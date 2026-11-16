@@ -231,6 +231,7 @@ export interface GoogleDocItem {
   description?: string | null;
   google_doc_id?: string | null;
   url?: string | null;
+  open_url?: string | null;
   embed_url?: string | null;
   created_by: number;
   creator_name: string;
@@ -244,6 +245,7 @@ export interface GoogleSheetItem {
   description?: string | null;
   google_sheet_id?: string | null;
   url?: string | null;
+  open_url?: string | null;
   embed_url?: string | null;
   created_by: number;
   creator_name: string;

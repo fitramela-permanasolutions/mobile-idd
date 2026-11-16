@@ -9,8 +9,9 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
+  Modal,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
@@ -23,11 +24,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { usePlatformStore } from '../../store/usePlatformStore';
 
 export const TasksScreen = () => {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const { settings } = usePlatformStore();
   const primaryColor = settings.primary_color || '#00628d';
   const [tasks, setTasks] = useState<Task[]>([]);
   const [statuses, setStatuses] = useState<TaskStatus[]>([]);
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
   const [onlyMyTasks, setOnlyMyTasks] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
@@ -200,10 +203,11 @@ export const TasksScreen = () => {
                     </View>
                   ) : (
                     columnTasks.map((task) => (
-                      <Card
+                        <Card
                         key={task.id}
                         style={styles.kanbanCard}
                         onPress={() => navigation.navigate('TaskDetail', { taskId: task.id })}
+                        onLongPress={() => setSelectedTask(task)}
                       >
                         <Text style={styles.kanbanProjectTitle}>{task.project_title}</Text>
                         <Text style={styles.kanbanTaskTitle}>{task.title}</Text>
@@ -257,6 +261,7 @@ export const TasksScreen = () => {
             <Card
               style={styles.listCard}
               onPress={() => navigation.navigate('TaskDetail', { taskId: item.id })}
+              onLongPress={() => setSelectedTask(item)}
             >
               <View style={styles.listCardHeader}>
                 <Badge label={item.status_title} color={item.status_color} />
@@ -282,6 +287,75 @@ export const TasksScreen = () => {
           )}
         />
       )}
+
+      {/* Long-Press Quick Task Detail & Status Modal */}
+      <Modal
+        visible={Boolean(selectedTask)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedTask(null)}
+      >
+        <TouchableOpacity
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+          activeOpacity={1}
+          onPress={() => setSelectedTask(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.modalBox} onPress={() => {}}>
+            {selectedTask ? (
+              <>
+                <View style={styles.listCardHeader}>
+                  <Badge label={selectedTask.status_title} color={selectedTask.status_color} />
+                  <Text style={styles.listProject}>{selectedTask.project_title}</Text>
+                </View>
+
+                <Text style={styles.modalTitle}>{selectedTask.title}</Text>
+                {selectedTask.description ? (
+                  <Text style={styles.modalDesc}>
+                    {selectedTask.description.replace(/<[^>]*>?/gm, '')}
+                  </Text>
+                ) : null}
+
+                <View style={styles.modalMetaBox}>
+                  <Text style={styles.modalMetaLine}>
+                    Ditugaskan ke:{' '}
+                    <Text style={styles.modalMetaBold}>
+                      {selectedTask.assigned_to_name || 'Belum ditugaskan'}
+                    </Text>
+                  </Text>
+                  {selectedTask.deadline ? (
+                    <Text style={styles.modalMetaLine}>
+                      Deadline:{' '}
+                      <Text style={styles.modalMetaBold}>
+                        {formatDate(selectedTask.deadline)}
+                      </Text>
+                    </Text>
+                  ) : null}
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.modalPrimaryBtn, { backgroundColor: primaryColor }]}
+                  onPress={() => {
+                    const t = selectedTask;
+                    setSelectedTask(null);
+                    navigation.navigate('TaskDetail', { taskId: t.id });
+                  }}
+                >
+                  <Text style={styles.modalPrimaryBtnText}>Buka Detail Tugas</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.modalCloseBtn}
+                  onPress={() => setSelectedTask(null)}
+                >
+                  <Text style={styles.modalCloseBtnText}>Tutup</Text>
+                </TouchableOpacity>
+              </>
+            ) : null}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -511,5 +585,67 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748b',
     marginLeft: 4,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.52)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 8,
+  },
+  modalDesc: {
+    fontSize: 13,
+    color: '#475569',
+    lineHeight: 19,
+    marginBottom: 14,
+  },
+  modalMetaBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 6,
+    marginBottom: 16,
+  },
+  modalMetaLine: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+  modalMetaBold: {
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  modalPrimaryBtn: {
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  modalPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  modalCloseBtn: {
+    borderRadius: 12,
+    paddingVertical: 11,
+    alignItems: 'center',
+    backgroundColor: '#f1f5f9',
+  },
+  modalCloseBtnText: {
+    color: '#334155',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

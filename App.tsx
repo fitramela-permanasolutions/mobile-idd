@@ -1,20 +1,26 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { View, AppState } from 'react-native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/useAuthStore';
 import { usePlatformStore } from './src/store/usePlatformStore';
+import { useNotificationStore } from './src/store/useNotificationStore';
 import { LoadingScreen } from './src/components/LoadingScreen';
+import { NotificationToast } from './src/components/NotificationToast';
+import { NotificationItem, RootStackParamList } from './src/types/index';
 
 // Keep native splash screen visible until cached settings and auth state are hydrated
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
 export default function App() {
-  const { isLoading: isAuthLoading, loadStoredAuth } = useAuthStore();
+  const { isLoading: isAuthLoading, isAuthenticated, loadStoredAuth } = useAuthStore();
   const { hydrateCachedSettings, fetchPlatformSettings } = usePlatformStore();
+  const { fetchNotifications, reset: resetNotifications } = useNotificationStore();
   const [appIsReady, setAppIsReady] = useState(false);
 
   useEffect(() => {
@@ -23,7 +29,6 @@ export default function App() {
     async function prepareApp() {
       try {
         await Promise.all([hydrateCachedSettings(), loadStoredAuth()]);
-        // Refresh remote settings in the background without blocking initial transition
         fetchPlatformSettings().catch(() => {});
       } finally {
         if (isMounted) {
@@ -38,6 +43,46 @@ export default function App() {
     };
   }, [hydrateCachedSettings, loadStoredAuth, fetchPlatformSettings]);
 
+  // Real-time notification polling (every 12s + on AppState active) when authenticated
+  useEffect(() => {
+    if (!isAuthenticated) {
+      resetNotifications();
+      return;
+    }
+
+    fetchNotifications(true);
+    const interval = setInterval(() => {
+      if (AppState.currentState === 'active') {
+        fetchNotifications(true);
+      }
+    }, 12000);
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        fetchNotifications(true);
+      }
+    });
+
+    return () => {
+      clearInterval(interval);
+      subscription.remove();
+    };
+  }, [isAuthenticated, fetchNotifications, resetNotifications]);
+
+  const handlePressToast = useCallback((item: NotificationItem) => {
+    if (!navigationRef.isReady()) return;
+    if (item.task_id) {
+      navigationRef.navigate('TaskDetail', { taskId: item.task_id });
+    } else if (item.project_id) {
+      navigationRef.navigate('ProjectDetail', {
+        projectId: item.project_id,
+        title: item.project_title || 'Detail Project',
+      });
+    } else {
+      navigationRef.navigate('Notifications');
+    }
+  }, []);
+
   const onLayoutRootView = useCallback(async () => {
     if (appIsReady) {
       await SplashScreen.hideAsync().catch(() => {});
@@ -51,8 +96,11 @@ export default function App() {
         {!appIsReady || isAuthLoading ? (
           <LoadingScreen message="Menyiapkan ruang kerja..." />
         ) : (
-          <NavigationContainer>
+          <NavigationContainer ref={navigationRef}>
             <RootNavigator />
+            {isAuthenticated && (
+              <NotificationToast onPressNotification={handlePressToast} />
+            )}
           </NavigationContainer>
         )}
       </View>

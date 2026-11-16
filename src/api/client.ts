@@ -221,11 +221,15 @@ export const api = {
       params: appRedirectUri ? { service, app_redirect_uri: appRedirectUri } : { service },
     }),
   getGoogleDocs: () => apiClient.get('/google/docs'),
-  createGoogleDoc: (data: { title: string; description?: string; clientId?: number }) =>
+  createGoogleDoc: (data: { title: string; description?: string; clientId?: number; google_document_id?: string }) =>
     apiClient.post('/google/docs', data),
+  updateGoogleDoc: (id: number, data: { title?: string; description?: string; google_document_id?: string }) =>
+    apiClient.patch(`/google/docs/${id}`, data),
   getGoogleSheets: () => apiClient.get('/google/sheets'),
-  createGoogleSheet: (data: { title: string; description?: string; clientId?: number }) =>
+  createGoogleSheet: (data: { title: string; description?: string; clientId?: number; google_spreadsheet_id?: string }) =>
     apiClient.post('/google/sheets', data),
+  updateGoogleSheet: (id: number, data: { title?: string; description?: string; google_spreadsheet_id?: string }) =>
+    apiClient.patch(`/google/sheets/${id}`, data),
   getGoogleMeets: () => apiClient.get('/google/meets'),
   createGoogleMeet: (data: { title: string; description?: string; startTime: string; clientId?: number }) =>
     apiClient.post('/google/meets', data),

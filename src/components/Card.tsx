@@ -5,23 +5,28 @@ interface CardProps {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
+  onLongPress?: () => void;
 }
 
-export const Card: React.FC<CardProps> = React.memo(({ children, style, onPress }) => {
-  if (onPress) {
-    return (
-      <TouchableOpacity
-        onPress={onPress}
-        activeOpacity={0.85}
-        style={[styles.card, style]}
-      >
-        {children}
-      </TouchableOpacity>
-    );
-  }
+export const Card: React.FC<CardProps> = React.memo(
+  ({ children, style, onPress, onLongPress }) => {
+    if (onPress || onLongPress) {
+      return (
+        <TouchableOpacity
+          onPress={onPress}
+          onLongPress={onLongPress}
+          delayLongPress={320}
+          activeOpacity={0.85}
+          style={[styles.card, style]}
+        >
+          {children}
+        </TouchableOpacity>
+      );
+    }
 
-  return <View style={[styles.card, style]}>{children}</View>;
-});
+    return <View style={[styles.card, style]}>{children}</View>;
+  }
+);
 
 const styles = StyleSheet.create({
   card: {
