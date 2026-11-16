@@ -7,7 +7,7 @@ interface CardProps {
   onPress?: () => void;
 }
 
-export const Card: React.FC<CardProps> = ({ children, style, onPress }) => {
+export const Card: React.FC<CardProps> = React.memo(({ children, style, onPress }) => {
   if (onPress) {
     return (
       <TouchableOpacity
@@ -21,7 +21,7 @@ export const Card: React.FC<CardProps> = ({ children, style, onPress }) => {
   }
 
   return <View style={[styles.card, style]}>{children}</View>;
-};
+});
 
 const styles = StyleSheet.create({
   card: {

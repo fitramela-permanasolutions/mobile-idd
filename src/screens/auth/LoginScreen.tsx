@@ -6,12 +6,12 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  SafeAreaView,
   TouchableOpacity,
   Image,
   ImageBackground,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Input } from '../../components/Input';
 import { Button } from '../../components/Button';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -23,6 +23,7 @@ import {
   normalizeApiBaseUrl,
   getDefaultBaseUrl,
 } from '../../api/client';
+import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 import { Ionicons } from '@expo/vector-icons';
 
 export const LoginScreen = () => {
@@ -71,7 +72,7 @@ export const LoginScreen = () => {
     } catch (err: any) {
       setServerTestStatus({
         ok: false,
-        message: `❌ Gagal terhubung: ${err.message || 'Network unreachable'}`,
+        message: `❌ ${getFriendlyErrorMessage(err, 'Gagal terhubung ke server. Periksa koneksi Anda.')}`,
       });
     } finally {
       setIsTestingServer(false);
@@ -107,7 +108,7 @@ export const LoginScreen = () => {
   };
 
   const content = (
-    <SafeAreaView style={styles.safeAreaTransparent}>
+    <SafeAreaView style={styles.safeAreaTransparent} edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}

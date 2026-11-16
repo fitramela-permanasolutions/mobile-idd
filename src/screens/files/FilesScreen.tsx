@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  SafeAreaView,
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
@@ -16,6 +15,7 @@ import {
   TextInput,
   Share,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
@@ -37,6 +37,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 type ActiveHubTab = 'files' | 'gdocs' | 'gsheets';
 
 export const FilesScreen = () => {
+  const insets = useSafeAreaInsets();
   const { settings } = usePlatformStore();
   const primaryColor = settings.primary_color || '#00628d';
 
@@ -330,7 +331,7 @@ export const FilesScreen = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <Header
         title="File Manager & Google Hub"
         subtitle={
@@ -518,6 +519,10 @@ export const FilesScreen = () => {
               data={files}
               keyExtractor={(item) => `${item.type}-${item.id}`}
               contentContainerStyle={styles.listContent}
+              initialNumToRender={10}
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              removeClippedSubviews={true}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
               ListHeaderComponent={
                 folders.length > 0 ? (
@@ -687,6 +692,10 @@ export const FilesScreen = () => {
             data={googleDocs}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={styles.listContent}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews={true}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
             ListHeaderComponent={
               <View style={styles.googleBanner}>
@@ -745,6 +754,10 @@ export const FilesScreen = () => {
             data={googleSheets}
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={styles.listContent}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews={true}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
             ListHeaderComponent={
               <View style={[styles.googleBanner, { borderColor: '#a7f3d0', backgroundColor: '#ecfdf5' }]}>
@@ -798,7 +811,12 @@ export const FilesScreen = () => {
 
       {/* Modal Create Folder / Google Doc / Google Sheet */}
       <Modal visible={showCreateModal} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+        >
           <View style={styles.modalBox}>
             <Text style={styles.modalTitle}>
               {createType === 'folder'
@@ -861,7 +879,12 @@ export const FilesScreen = () => {
         animationType="fade"
         onRequestClose={() => setPreviewItem(null)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+        >
           <View style={styles.previewModalBox}>
             {previewItem ? (
               <>

@@ -4,12 +4,13 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   TouchableOpacity,
   Alert,
   Image,
   Switch,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 import * as ImagePicker from 'expo-image-picker';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
@@ -83,7 +84,9 @@ export const SettingsScreen = () => {
         setTestApiStatus(`⚠️ Server merespon status HTTP ${res.status}`);
       }
     } catch (err: any) {
-      setTestApiStatus(`❌ Gagal terhubung: ${err.message || 'Network unreachable'}`);
+      setTestApiStatus(
+        `❌ ${getFriendlyErrorMessage(err, 'Gagal terhubung ke server. Periksa koneksi Anda.')}`
+      );
     } finally {
       setIsTestingApi(false);
     }
@@ -255,7 +258,7 @@ export const SettingsScreen = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <Header title="Pengaturan" subtitle={`Preferensi ${settings.app_title}`} />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>

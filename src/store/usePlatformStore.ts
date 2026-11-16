@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api } from '../api/client';
+import { api, getCurrentBaseUrl } from '../api/client';
 
 export interface ThemePaletteItem {
   code: string;
@@ -64,6 +64,8 @@ export interface PlatformSettings {
 interface PlatformState {
   settings: PlatformSettings;
   isLoading: boolean;
+  isHydrated: boolean;
+  hydrateCachedSettings: () => Promise<void>;
   fetchPlatformSettings: () => Promise<void>;
   updateThemeColor: (colorCode: string, hexColor: string) => Promise<void>;
   setPlatformSettings: (nextSettings: Partial<PlatformSettings>) => Promise<void>;
@@ -147,33 +149,66 @@ const DEFAULT_SETTINGS: PlatformSettings = {
 
 const STORAGE_KEY = 'platform_settings_cache';
 
+async function normalizeMediaUrls(
+  raw: Partial<PlatformSettings>
+): Promise<Partial<PlatformSettings>> {
+  const baseApi = await getCurrentBaseUrl();
+  const serverRoot = baseApi.replace(/\/api\/v\d+\/?$/i, '');
+
+  const resolveUrl = (url: string | null | undefined): string | null | undefined => {
+    if (!url || typeof url !== 'string') return url;
+    if (/^https?:\/\//i.test(url)) return url;
+    const cleanPath = url.startsWith('/') ? url : `/${url}`;
+    return `${serverRoot}${cleanPath}`;
+  };
+
+  return {
+    ...raw,
+    site_logo_url: resolveUrl(raw.site_logo_url) ?? null,
+    favicon_url: resolveUrl(raw.favicon_url) ?? null,
+    signin_background_url: resolveUrl(raw.signin_background_url) ?? null,
+  };
+}
+
 export const usePlatformStore = create<PlatformState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   isLoading: false,
+  isHydrated: false,
+
+  hydrateCachedSettings: async () => {
+    try {
+      const cached = await AsyncStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        const normalized = await normalizeMediaUrls(parsed);
+        set({ settings: { ...DEFAULT_SETTINGS, ...normalized }, isHydrated: true });
+        return;
+      }
+    } catch {
+      // ignore cache parse errors
+    }
+    set({ isHydrated: true });
+  },
 
   fetchPlatformSettings: async () => {
     set({ isLoading: true });
     try {
-      const cached = await AsyncStorage.getItem(STORAGE_KEY);
-      if (cached) {
-        try {
-          set({ settings: { ...DEFAULT_SETTINGS, ...JSON.parse(cached) } });
-        } catch {
-          // ignore
-        }
+      if (!get().isHydrated) {
+        await get().hydrateCachedSettings();
       }
 
       const res: any = await api.getPlatformSettings();
       if (res?.data) {
-        const merged = { ...DEFAULT_SETTINGS, ...res.data };
-        set({ settings: merged, isLoading: false });
+        const normalized = await normalizeMediaUrls(res.data);
+        const merged = { ...DEFAULT_SETTINGS, ...normalized };
+        set({ settings: merged, isLoading: false, isHydrated: true });
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         return;
       }
     } catch {
       // Keep cached/default settings if offline
     }
-    set({ isLoading: false });
+    set({ isLoading: false, isHydrated: true });
   },
 
   updateThemeColor: async (colorCode: string, hexColor: string) => {
@@ -202,7 +237,8 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
   },
 
   setPlatformSettings: async (nextSettings: Partial<PlatformSettings>) => {
-    const updated = { ...get().settings, ...nextSettings };
+    const normalized = await normalizeMediaUrls(nextSettings);
+    const updated = { ...get().settings, ...normalized };
     set({ settings: updated });
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   },

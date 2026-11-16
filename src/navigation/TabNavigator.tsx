@@ -1,6 +1,7 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DashboardScreen } from '../screens/dashboard/DashboardScreen';
 import { ClockInScreen } from '../screens/attendance/ClockInScreen';
 import { ProjectsScreen } from '../screens/projects/ProjectsScreen';
@@ -14,6 +15,8 @@ const Tab = createBottomTabNavigator<BottomTabParamList>();
 
 export const TabNavigator = () => {
   const primaryColor = usePlatformStore((s) => s.settings.primary_color) || '#00628d';
+  const insets = useSafeAreaInsets();
+  const bottomPadding = Math.max(insets.bottom, 8);
 
   return (
     <Tab.Navigator
@@ -25,8 +28,8 @@ export const TabNavigator = () => {
           backgroundColor: '#ffffff',
           borderTopColor: '#f1f5f9',
           borderTopWidth: 1,
-          height: 62,
-          paddingBottom: 8,
+          height: 54 + bottomPadding,
+          paddingBottom: bottomPadding,
           paddingTop: 8,
         },
         tabBarLabelStyle: {

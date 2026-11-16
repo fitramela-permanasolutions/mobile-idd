@@ -10,26 +10,22 @@ interface StatCardProps {
   subtitle?: string;
 }
 
-export const StatCard: React.FC<StatCardProps> = ({
-  title,
-  value,
-  icon,
-  color,
-  subtitle,
-}) => {
-  return (
-    <View style={styles.card}>
-      <View style={[styles.iconContainer, { backgroundColor: `${color}15` }]}>
-        <Ionicons name={icon} size={22} color={color} />
+export const StatCard: React.FC<StatCardProps> = React.memo(
+  ({ title, value, icon, color, subtitle }) => {
+    return (
+      <View style={styles.card}>
+        <View style={[styles.iconContainer, { backgroundColor: `${color}15` }]}>
+          <Ionicons name={icon} size={22} color={color} />
+        </View>
+        <View style={styles.content}>
+          <Text style={styles.value}>{value}</Text>
+          <Text style={styles.title}>{title}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        </View>
       </View>
-      <View style={styles.content}>
-        <Text style={styles.value}>{value}</Text>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-      </View>
-    </View>
-  );
-};
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   card: {

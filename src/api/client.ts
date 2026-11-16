@@ -1,6 +1,7 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import { getFriendlyErrorMessage, isDebugMode } from '../utils/errorHandler';
 
 export const DEFAULT_SERVER_URL = 'https://mobileserver.indodefence.net/api/v1';
 const CUSTOM_URL_STORAGE_KEY = 'custom_api_url_v2';
@@ -96,7 +97,7 @@ apiClient.interceptors.request.use(
       // Continue without token if error reading storage
     }
 
-    if (process.env.EXPO_PUBLIC_DEBUG === '1') {
+    if (isDebugMode()) {
       console.log(`🔍 [MOBILE REQ] [${config.method?.toUpperCase()}] ${config.baseURL}${config.url}`, config.data || '');
     }
 
@@ -108,20 +109,20 @@ apiClient.interceptors.request.use(
 // Response Interceptor: Format errors & handle 401 & Optional Debug Logger
 apiClient.interceptors.response.use(
   (response) => {
-    if (process.env.EXPO_PUBLIC_DEBUG === '1') {
+    if (isDebugMode()) {
       console.log(`📦 [MOBILE RES] [${response.config.method?.toUpperCase()}] ${response.config.url}:`, response.data);
     }
     return response.data;
   },
   async (error) => {
-    if (process.env.EXPO_PUBLIC_DEBUG === '1') {
+    if (isDebugMode()) {
       console.log(`❌ [MOBILE ERR] [${error.config?.method?.toUpperCase()}] ${error.config?.url}:`, error.response?.data || error.message);
     }
     if (error.response?.status === 401) {
       await AsyncStorage.removeItem('auth_token');
       await AsyncStorage.removeItem('auth_user');
     }
-    const message = error.response?.data?.message || error.message || 'Network error occurred';
+    const message = getFriendlyErrorMessage(error);
     return Promise.reject(new Error(message));
   }
 );
@@ -187,6 +188,8 @@ export const api = {
   uploadFile: (formData: FormData) =>
     apiClient.post('/files/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: (data) => data,
+      timeout: 60000,
     }),
   moveFile: (id: number, data: { folderId?: number | null; categoryId?: number | null }) =>
     apiClient.patch(`/files/${id}/move`, data),
@@ -256,10 +259,14 @@ export const api = {
   uploadLogo: (formData: FormData) =>
     apiClient.post('/settings/upload-logo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: (data) => data,
+      timeout: 60000,
     }),
   uploadSigninBackground: (formData: FormData) =>
     apiClient.post('/settings/upload-background', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: (data) => data,
+      timeout: 60000,
     }),
 };
 

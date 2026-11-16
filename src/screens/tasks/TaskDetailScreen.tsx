@@ -4,12 +4,12 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   ActivityIndicator,
   TouchableOpacity,
   Alert,
   TextInput,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
@@ -104,7 +104,7 @@ export const TaskDetailScreen = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         <Header title="Detail Tugas" showBack />
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={primaryColor} />
@@ -117,7 +117,7 @@ export const TaskDetailScreen = () => {
   const comments = task?.comments || [];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <Header title="Detail Tugas" subtitle={task?.project_title} showBack />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>

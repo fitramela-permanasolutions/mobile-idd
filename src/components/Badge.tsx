@@ -7,32 +7,34 @@ interface BadgeProps {
   variant?: 'solid' | 'subtle';
 }
 
-export const Badge: React.FC<BadgeProps> = ({ label, color = '#2563eb', variant = 'subtle' }) => {
-  const isSubtle = variant === 'subtle';
+export const Badge: React.FC<BadgeProps> = React.memo(
+  ({ label, color = '#2563eb', variant = 'subtle' }) => {
+    const isSubtle = variant === 'subtle';
 
-  return (
-    <View
-      style={[
-        styles.badge,
-        {
-          backgroundColor: isSubtle ? `${color}15` : color,
-          borderColor: isSubtle ? `${color}30` : 'transparent',
-        },
-      ]}
-    >
-      <Text
+    return (
+      <View
         style={[
-          styles.text,
+          styles.badge,
           {
-            color: isSubtle ? color : '#ffffff',
+            backgroundColor: isSubtle ? `${color}15` : color,
+            borderColor: isSubtle ? `${color}30` : 'transparent',
           },
         ]}
       >
-        {label}
-      </Text>
-    </View>
-  );
-};
+        <Text
+          style={[
+            styles.text,
+            {
+              color: isSubtle ? color : '#ffffff',
+            },
+          ]}
+        >
+          {label}
+        </Text>
+      </View>
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   badge: {

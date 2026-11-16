@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
@@ -13,6 +12,7 @@ import {
   TextInput,
   Modal,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../../components/Header';
@@ -36,6 +36,7 @@ import { formatDate } from '../../utils/formatDate';
 type HubTab = 'google' | 'leaves' | 'events' | 'notes' | 'tickets';
 
 export const WorkspaceHubScreen = () => {
+  const insets = useSafeAreaInsets();
   const route = useRoute<any>();
   const initialTab: HubTab = route.params?.initialTab || 'google';
   const { settings } = usePlatformStore();
@@ -220,7 +221,7 @@ export const WorkspaceHubScreen = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <Header
         title="Workspace & Integrasi"
         subtitle={`Modul ${settings.app_title}`}
@@ -550,7 +551,12 @@ export const WorkspaceHubScreen = () => {
 
       {/* Modal Form */}
       <Modal visible={showModal} transparent animationType="slide">
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+          ]}
+        >
           <View style={styles.modalBox}>
             <Text style={styles.modalTitle}>
               {activeTab === 'google'

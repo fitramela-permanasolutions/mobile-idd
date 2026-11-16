@@ -4,10 +4,10 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  SafeAreaView,
   ActivityIndicator,
   TouchableOpacity,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
@@ -53,7 +53,7 @@ export const ProjectDetailScreen = () => {
 
   if (isLoading) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         <Header title={title || 'Detail Project'} showBack />
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={primaryColor} />
@@ -67,7 +67,7 @@ export const ProjectDetailScreen = () => {
   const notes = project?.notes || [];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <Header
         title={project?.title || 'Detail Project'}
         subtitle={project?.client_name}
