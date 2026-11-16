@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { AttendanceStatus } from '../types/index';
 import { api } from '../api/client';
+import { getFriendlyErrorMessage } from '../utils/errorHandler';
 
 interface AttendanceState {
   isClockedIn: boolean;
@@ -36,7 +37,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       });
     } catch (err: any) {
       set({
-        error: err.message || 'Failed to check attendance status',
+        error: getFriendlyErrorMessage(err, 'Gagal memeriksa status presensi.'),
         isLoading: false,
       });
     }
@@ -51,7 +52,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       return true;
     } catch (err: any) {
       set({
-        error: err.message || 'Clock-in failed',
+        error: getFriendlyErrorMessage(err, 'Gagal mencatat presensi masuk. Silakan coba lagi.'),
         isLoading: false,
       });
       return false;
@@ -67,7 +68,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
       return true;
     } catch (err: any) {
       set({
-        error: err.message || 'Clock-out failed',
+        error: getFriendlyErrorMessage(err, 'Gagal mencatat presensi pulang. Silakan coba lagi.'),
         isLoading: false,
       });
       return false;

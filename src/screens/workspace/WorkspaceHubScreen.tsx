@@ -15,6 +15,7 @@ import {
   TouchableWithoutFeedback,
   KeyboardAvoidingView,
   Platform,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as AuthSession from 'expo-auth-session';
@@ -378,7 +379,7 @@ export const WorkspaceHubScreen = () => {
       ) : (
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
         >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -849,7 +850,7 @@ export const WorkspaceHubScreen = () => {
       <Modal visible={showModal} transparent animationType="slide">
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
         >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View
@@ -1165,13 +1166,25 @@ export const WorkspaceHubScreen = () => {
       <Modal
         visible={Boolean(activeTicketDetail)}
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setActiveTicketDetail(null)}
       >
-        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+        <View
+          style={[
+            styles.safeArea,
+            {
+              paddingTop: Math.max(
+                insets.top,
+                Platform.OS === 'android' ? RNStatusBar.currentHeight || 24 : 0
+              ),
+              paddingBottom: Math.max(insets.bottom, 8),
+            },
+          ]}
+        >
           {activeTicketDetail ? (
             <KeyboardAvoidingView
               style={{ flex: 1 }}
-              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              behavior="padding"
             >
               <View style={styles.ticketDetailHeader}>
                 <TouchableOpacity
@@ -1289,7 +1302,7 @@ export const WorkspaceHubScreen = () => {
               </View>
             </KeyboardAvoidingView>
           ) : null}
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* Tap / Long-Press Detail Popup Modal */}

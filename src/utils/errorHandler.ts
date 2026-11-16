@@ -13,6 +13,7 @@ export function isDebugMode(): boolean {
 const TECHNICAL_PATTERNS = [
   /axioserror/i,
   /network error/i,
+  /network request failed/i,
   /request failed with status code/i,
   /timeout of \d+ms exceeded/i,
   /econnaborted/i,
@@ -20,8 +21,10 @@ const TECHNICAL_PATTERNS = [
   /enotfound/i,
   /err_network/i,
   /https?:\/\/\S+/i,
-  /\bsql\b|syntax error|select |insert |update |delete /i,
+  /\bsql\b|syntax error|select |insert |update |delete |doesn't have a default value/i,
   /stack|at \w+\s*\(/i,
+  /typeerror|referenceerror|syntaxerror|unexpected token|cannot read propert|undefined is not/i,
+  /\bssl\b|certificate|socket|hang up|etimedout/i,
 ];
 
 function containsTechnicalDetails(msg: string): boolean {

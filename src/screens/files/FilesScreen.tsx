@@ -18,6 +18,7 @@ import {
   TouchableWithoutFeedback,
   KeyboardAvoidingView,
   Platform,
+  StatusBar as RNStatusBar,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -904,7 +905,7 @@ export const FilesScreen = () => {
       <Modal visible={showCreateModal} transparent animationType="slide">
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
         >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View
@@ -1176,7 +1177,7 @@ export const FilesScreen = () => {
       >
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
         >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View
@@ -1235,9 +1236,21 @@ export const FilesScreen = () => {
       <Modal
         visible={Boolean(activeDocEditor)}
         animationType="slide"
+        statusBarTranslucent={false}
         onRequestClose={() => setActiveDocEditor(null)}
       >
-        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+        <View
+          style={[
+            styles.safeArea,
+            {
+              paddingTop: Math.max(
+                insets.top,
+                Platform.OS === 'android' ? RNStatusBar.currentHeight || 24 : 0
+              ),
+              paddingBottom: Math.max(insets.bottom, 8),
+            },
+          ]}
+        >
           {activeDocEditor ? (
             <>
               <View style={styles.editorHeader}>
@@ -1325,7 +1338,7 @@ export const FilesScreen = () => {
               />
             </>
           ) : null}
-        </SafeAreaView>
+        </View>
       </Modal>
 
       {/* In-App File Preview & Action Modal */}

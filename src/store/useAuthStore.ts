@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { User } from '../types/index';
 import { api } from '../api/client';
+import { getFriendlyErrorMessage } from '../utils/errorHandler';
 
 interface AuthState {
   user: User | null;
@@ -43,7 +44,10 @@ export const useAuthStore = create<AuthState>((set) => ({
       return true;
     } catch (err: any) {
       set({
-        error: err.message || 'Login failed. Please check your credentials.',
+        error: getFriendlyErrorMessage(
+          err,
+          'Login gagal. Silakan periksa kembali email dan kata sandi Anda.'
+        ),
         isLoading: false,
       });
       return false;

@@ -59,7 +59,7 @@ export const ProfileScreen = () => {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior="padding"
       >
       <ScrollView
         contentContainerStyle={styles.scrollContent}

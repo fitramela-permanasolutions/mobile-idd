@@ -23,7 +23,7 @@ import {
   normalizeApiBaseUrl,
   getDefaultBaseUrl,
 } from '../../api/client';
-import { getFriendlyErrorMessage } from '../../utils/errorHandler';
+import { getFriendlyErrorMessage, isDebugMode } from '../../utils/errorHandler';
 import { Ionicons } from '@expo/vector-icons';
 
 export const LoginScreen = () => {
@@ -110,7 +110,7 @@ export const LoginScreen = () => {
   const content = (
     <SafeAreaView style={styles.safeAreaTransparent} edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior="padding"
         style={styles.keyboardView}
       >
         <ScrollView
@@ -199,85 +199,89 @@ export const LoginScreen = () => {
               style={{ backgroundColor: primaryColor }}
             />
 
-            {/* Toggleable Server API Configuration before login */}
-            <TouchableOpacity
-              style={styles.serverSettingsBtn}
-              onPress={() => setShowServerConfig(!showServerConfig)}
-            >
-              <Ionicons
-                name="server-outline"
-                size={15}
-                color="#64748b"
-                style={{ marginRight: 6 }}
-              />
-              <Text style={styles.serverSettingsText} numberOfLines={1}>
-                Server: {activeApiUrl.replace(/^https?:\/\//i, '').replace(/\/api\/v1$/i, '')}
-              </Text>
-              <Ionicons
-                name={showServerConfig ? 'chevron-up' : 'chevron-down'}
-                size={15}
-                color="#64748b"
-                style={{ marginLeft: 4 }}
-              />
-            </TouchableOpacity>
+            {/* Toggleable Server API Configuration (Only shown when EXPO_PUBLIC_DEBUG=1) */}
+            {isDebugMode() && (
+              <>
+                <TouchableOpacity
+                  style={styles.serverSettingsBtn}
+                  onPress={() => setShowServerConfig(!showServerConfig)}
+                >
+                  <Ionicons
+                    name="server-outline"
+                    size={15}
+                    color="#64748b"
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text style={styles.serverSettingsText} numberOfLines={1}>
+                    Server: {activeApiUrl.replace(/^https?:\/\//i, '').replace(/\/api\/v1$/i, '')}
+                  </Text>
+                  <Ionicons
+                    name={showServerConfig ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color="#64748b"
+                    style={{ marginLeft: 4 }}
+                  />
+                </TouchableOpacity>
 
-            {showServerConfig && (
-              <View style={styles.serverPanel}>
-                <Input
-                  label="Pengaturan Server API (URL Backend)"
-                  value={serverUrlInput}
-                  onChangeText={(text) => {
-                    setServerUrlInput(text);
-                    setServerTestStatus(null);
-                  }}
-                  placeholder="https://mobileserver.indodefence.net/api/v1"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <Text style={styles.serverHintText}>
-                  Default: {getDefaultBaseUrl()}
-                </Text>
-
-                {serverTestStatus && (
-                  <View
-                    style={[
-                      styles.testStatusBox,
-                      serverTestStatus.ok ? styles.statusSuccess : styles.statusError,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusText,
-                        { color: serverTestStatus.ok ? '#166534' : '#991b1b' },
-                      ]}
-                    >
-                      {serverTestStatus.message}
+                {showServerConfig && (
+                  <View style={styles.serverPanel}>
+                    <Input
+                      label="Pengaturan Server API (URL Backend)"
+                      value={serverUrlInput}
+                      onChangeText={(text) => {
+                        setServerUrlInput(text);
+                        setServerTestStatus(null);
+                      }}
+                      placeholder="https://mobileserver.indodefence.net/api/v1"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <Text style={styles.serverHintText}>
+                      Default: {getDefaultBaseUrl()}
                     </Text>
+
+                    {serverTestStatus && (
+                      <View
+                        style={[
+                          styles.testStatusBox,
+                          serverTestStatus.ok ? styles.statusSuccess : styles.statusError,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.statusText,
+                            { color: serverTestStatus.ok ? '#166534' : '#991b1b' },
+                          ]}
+                        >
+                          {serverTestStatus.message}
+                        </Text>
+                      </View>
+                    )}
+
+                    <View style={styles.serverBtnRow}>
+                      <Button
+                        title={isTestingServer ? 'Tes...' : 'Tes Koneksi'}
+                        variant="outline"
+                        size="small"
+                        onPress={handleTestServerUrl}
+                        isLoading={isTestingServer}
+                      />
+                      <Button
+                        title="Reset"
+                        variant="outline"
+                        size="small"
+                        onPress={handleResetServerUrl}
+                      />
+                      <Button
+                        title="Simpan"
+                        size="small"
+                        onPress={handleSaveServerUrl}
+                        style={{ backgroundColor: primaryColor }}
+                      />
+                    </View>
                   </View>
                 )}
-
-                <View style={styles.serverBtnRow}>
-                  <Button
-                    title={isTestingServer ? 'Tes...' : 'Tes Koneksi'}
-                    variant="outline"
-                    size="small"
-                    onPress={handleTestServerUrl}
-                    isLoading={isTestingServer}
-                  />
-                  <Button
-                    title="Reset"
-                    variant="outline"
-                    size="small"
-                    onPress={handleResetServerUrl}
-                  />
-                  <Button
-                    title="Simpan"
-                    size="small"
-                    onPress={handleSaveServerUrl}
-                    style={{ backgroundColor: primaryColor }}
-                  />
-                </View>
-              </View>
+              </>
             )}
           </View>
         </ScrollView>
