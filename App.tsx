@@ -4,6 +4,7 @@ import { NavigationContainer, createNavigationContainerRef } from '@react-naviga
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import * as ScreenCapture from 'expo-screen-capture';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/useAuthStore';
 import { usePlatformStore } from './src/store/usePlatformStore';
@@ -19,9 +20,18 @@ const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 export default function App() {
   const { isLoading: isAuthLoading, isAuthenticated, loadStoredAuth } = useAuthStore();
-  const { hydrateCachedSettings, fetchPlatformSettings } = usePlatformStore();
+  const { hydrateCachedSettings, fetchPlatformSettings, settings } = usePlatformStore();
   const { fetchNotifications, reset: resetNotifications } = useNotificationStore();
   const [appIsReady, setAppIsReady] = useState(false);
+
+  // Enforce global anti-screenshot / screen-recording policy from Admin platform settings
+  useEffect(() => {
+    if (settings.prevent_screenshot) {
+      ScreenCapture.preventScreenCaptureAsync().catch(() => {});
+    } else {
+      ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+    }
+  }, [settings.prevent_screenshot]);
 
   useEffect(() => {
     let isMounted = true;

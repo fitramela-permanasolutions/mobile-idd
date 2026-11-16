@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, StyleSheet, ViewStyle, StyleProp, TouchableOpacity } from 'react-native';
+import * as Haptics from 'expo-haptics';
 
 interface CardProps {
   children: React.ReactNode;
@@ -14,7 +15,14 @@ export const Card: React.FC<CardProps> = React.memo(
       return (
         <TouchableOpacity
           onPress={onPress}
-          onLongPress={onLongPress}
+          onLongPress={
+            onLongPress
+              ? () => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                  onLongPress();
+                }
+              : undefined
+          }
           delayLongPress={320}
           activeOpacity={0.85}
           style={[styles.card, style]}

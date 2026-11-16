@@ -27,6 +27,7 @@ export interface PlatformModules {
 export interface PlatformSettings {
   app_title: string;
   web_app_url: string;
+  prevent_screenshot: boolean;
   footer_copyright_text: string;
   default_theme_color: string;
   pwa_theme_color: string;
@@ -75,6 +76,7 @@ interface PlatformState {
 const DEFAULT_SETTINGS: PlatformSettings = {
   app_title: 'Indodefence ( IDD )',
   web_app_url: 'https://indodefence.net',
+  prevent_screenshot: false,
   footer_copyright_text: 'Medianusa Permana',
   default_theme_color: 'F2F2F2',
   pwa_theme_color: '#00628d',

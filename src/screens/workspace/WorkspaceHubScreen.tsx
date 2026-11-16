@@ -20,6 +20,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as AuthSession from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
+import * as Haptics from 'expo-haptics';
 import { useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../../components/Header';
@@ -697,7 +698,8 @@ export const WorkspaceHubScreen = () => {
                     key={td.id}
                     style={styles.todoRow}
                     onPress={() => handleToggleTodo(td.id)}
-                    onLongPress={() =>
+                    onLongPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
                       setDetailPopup({
                         title: td.title,
                         badge: td.status === 'done' ? 'SELESAI' : 'BELUM SELESAI',
@@ -712,8 +714,8 @@ export const WorkspaceHubScreen = () => {
                         actionLabel:
                           td.status === 'done' ? 'Tandai Belum Selesai' : 'Tandai Selesai',
                         onAction: () => handleToggleTodo(td.id),
-                      })
-                    }
+                      });
+                    }}
                     delayLongPress={320}
                   >
                     <Ionicons

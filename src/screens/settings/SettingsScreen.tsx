@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 import * as ImagePicker from 'expo-image-picker';
+import * as ScreenCapture from 'expo-screen-capture';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Input } from '../../components/Input';
@@ -260,6 +261,30 @@ export const SettingsScreen = () => {
     } finally {
       setIsUploadingLogo(false);
       setIsUploadingBg(false);
+    }
+  };
+
+  const handleTogglePreventScreenshot = async (value: boolean) => {
+    try {
+      if (value) {
+        await ScreenCapture.preventScreenCaptureAsync().catch(() => {});
+      } else {
+        await ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+      }
+      const res: any = await api.updatePlatformSettings({ prevent_screenshot: value });
+      if (res?.data) {
+        await setPlatformSettings(res.data);
+      } else {
+        await setPlatformSettings({ prevent_screenshot: value });
+      }
+      Alert.alert(
+        'Keamanan Diperbarui',
+        value
+          ? 'Fitur Anti-Screenshot & Screen Recording sekarang AKTIF di seluruh aplikasi dan berkas yang dibagikan.'
+          : 'Fitur Anti-Screenshot dinonaktifkan.'
+      );
+    } catch (err: any) {
+      Alert.alert('Gagal', err.message || 'Tidak dapat mengubah pengaturan Anti-Screenshot.');
     }
   };
 
@@ -635,6 +660,27 @@ export const SettingsScreen = () => {
                     icon={<Ionicons name="open-outline" size={15} color={primaryColor} />}
                   />
                 </View>
+              </View>
+            </Card>
+
+            {/* 5. Keamanan & Anti-Screenshot (prevent_screenshot) */}
+            <Card style={styles.brandingCard}>
+              <View style={styles.pathHeaderRow}>
+                <Ionicons name="shield-checkmark-outline" size={20} color={primaryColor} />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.subSectionTitle}>
+                    Proteksi Anti-Screenshot & Rekaman Layar
+                  </Text>
+                  <Text style={styles.mediaItemDesc}>
+                    Mencegah tangkapan layar pada aplikasi serta memproteksi file & dokumen yang dibagikan.
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(settings.prevent_screenshot)}
+                  onValueChange={handleTogglePreventScreenshot}
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.prevent_screenshot ? primaryColor : '#f8fafc'}
+                />
               </View>
             </Card>
           </>

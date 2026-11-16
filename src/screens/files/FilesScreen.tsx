@@ -22,6 +22,8 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
+import * as Haptics from 'expo-haptics';
+import * as ScreenCapture from 'expo-screen-capture';
 import { WebView } from 'react-native-webview';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
@@ -93,6 +95,12 @@ export const FilesScreen = () => {
   const [isCreating, setIsCreating] = useState(false);
 
   const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : 0;
+
+  useEffect(() => {
+    if (settings.prevent_screenshot && (Boolean(previewItem) || Boolean(activeDocEditor))) {
+      ScreenCapture.preventScreenCaptureAsync().catch(() => {});
+    }
+  }, [settings.prevent_screenshot, previewItem, activeDocEditor]);
 
   const loadData = useCallback(async () => {
     try {
@@ -602,7 +610,10 @@ export const FilesScreen = () => {
                           key={folder.id}
                           style={styles.folderCard}
                           onPress={() => handleEnterFolder(folder)}
-                          onLongPress={() => setSelectedFolder(folder)}
+                          onLongPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                            setSelectedFolder(folder);
+                          }}
                           delayLongPress={320}
                         >
                           <View style={styles.folderCardTop}>
@@ -1422,6 +1433,15 @@ export const FilesScreen = () => {
                   </View>
                 </View>
 
+                {settings.prevent_screenshot ? (
+                  <View style={styles.antiScreenshotBanner}>
+                    <Ionicons name="shield-checkmark" size={16} color="#b45309" />
+                    <Text style={styles.antiScreenshotBannerText}>
+                      Proteksi Anti-Screenshot Aktif — Berbagi eksternal dinonaktifkan
+                    </Text>
+                  </View>
+                ) : null}
+
                 <View style={styles.previewActionsCol}>
                   <TouchableOpacity
                     style={[styles.previewPrimaryBtn, { backgroundColor: primaryColor }]}
@@ -1449,13 +1469,15 @@ export const FilesScreen = () => {
                   </TouchableOpacity>
 
                   <View style={styles.previewSecondaryRow}>
-                    <TouchableOpacity
-                      style={styles.previewSecondaryBtn}
-                      onPress={() => handleShareFile(previewItem)}
-                    >
-                      <Ionicons name="share-social-outline" size={16} color="#334155" />
-                      <Text style={styles.previewSecondaryBtnText}>Bagikan</Text>
-                    </TouchableOpacity>
+                    {!settings.prevent_screenshot ? (
+                      <TouchableOpacity
+                        style={styles.previewSecondaryBtn}
+                        onPress={() => handleShareFile(previewItem)}
+                      >
+                        <Ionicons name="share-social-outline" size={16} color="#334155" />
+                        <Text style={styles.previewSecondaryBtnText}>Bagikan</Text>
+                      </TouchableOpacity>
+                    ) : null}
                     <TouchableOpacity
                       style={styles.previewSecondaryBtn}
                       onPress={() => setPreviewItem(null)}
@@ -2007,5 +2029,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#ffffff',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  antiScreenshotBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12,
+  },
+  antiScreenshotBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#92400e',
   },
 });

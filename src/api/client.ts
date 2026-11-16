@@ -332,6 +332,7 @@ export const api = {
     footer_copyright_text?: string;
     upload_doc_path?: string;
     web_app_url?: string;
+    prevent_screenshot?: boolean;
     show_logo_in_signin_page?: boolean;
     show_background_image_in_signin_page?: boolean;
   }) => apiClient.put('/settings/platform', data),

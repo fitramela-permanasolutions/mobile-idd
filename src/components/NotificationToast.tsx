@@ -8,7 +8,11 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Audio } from 'expo-av';
+import * as Haptics from 'expo-haptics';
 import { useNotificationStore } from '../store/useNotificationStore';
+
+const NOTIF_SOUND = require('../../assets/notification.mp3');
 import { usePlatformStore } from '../store/usePlatformStore';
 import { NotificationItem } from '../types/index';
 
@@ -27,6 +31,20 @@ export const NotificationToast: React.FC<NotificationToastProps> = React.memo(
 
     useEffect(() => {
       if (!latestToast) return;
+
+      // Play notification sound + haptic pulse on new incoming notification
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      let soundObj: Audio.Sound | null = null;
+      Audio.Sound.createAsync(NOTIF_SOUND, { shouldPlay: true })
+        .then(({ sound }) => {
+          soundObj = sound;
+          sound.setOnPlaybackStatusUpdate((status) => {
+            if (status.isLoaded && status.didJustFinish) {
+              sound.unloadAsync().catch(() => {});
+            }
+          });
+        })
+        .catch(() => {});
 
       Animated.parallel([
         Animated.spring(translateY, {
@@ -57,7 +75,12 @@ export const NotificationToast: React.FC<NotificationToastProps> = React.memo(
         ]).start(() => dismissToast());
       }, 4500);
 
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        if (soundObj) {
+          soundObj.unloadAsync().catch(() => {});
+        }
+      };
     }, [latestToast, translateY, opacity, dismissToast]);
 
     if (!latestToast) return null;
