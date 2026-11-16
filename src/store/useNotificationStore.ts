@@ -1,6 +1,10 @@
 import { create } from 'zustand';
 import { api } from '../api/client';
 import { NotificationItem } from '../types/index';
+import {
+  showLocalSystemNotification,
+  updateSystemBadge,
+} from '../utils/systemNotifications';
 
 interface NotificationState {
   notifications: NotificationItem[];
@@ -37,11 +41,16 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
         let nextToast = get().latestToast;
 
         if (hasInitialized && maxId > lastSeenId) {
-          const newestUnread = list.find((n) => !n.is_read && n.id > lastSeenId);
-          if (newestUnread) {
-            nextToast = newestUnread;
+          const newUnreads = list.filter((n) => !n.is_read && n.id > lastSeenId);
+          if (newUnreads.length > 0) {
+            nextToast = newUnreads[0];
+            newUnreads.slice(0, 3).forEach((item) => {
+              showLocalSystemNotification(item).catch(() => {});
+            });
           }
         }
+
+        updateSystemBadge(unread).catch(() => {});
 
         set({
           notifications: list,
@@ -64,11 +73,13 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const target = prev.find((n) => n.id === id);
     const wasUnread = target && !target.is_read;
 
+    const nextUnread = wasUnread ? Math.max(0, get().unreadCount - 1) : get().unreadCount;
     set({
       notifications: prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
-      unreadCount: wasUnread ? Math.max(0, get().unreadCount - 1) : get().unreadCount,
+      unreadCount: nextUnread,
       latestToast: get().latestToast?.id === id ? null : get().latestToast,
     });
+    updateSystemBadge(nextUnread).catch(() => {});
 
     try {
       await api.markNotificationRead(id);
@@ -83,6 +94,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       unreadCount: 0,
       latestToast: null,
     });
+    updateSystemBadge(0).catch(() => {});
 
     try {
       await api.markAllNotificationsRead();
@@ -93,7 +105,8 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
 
   dismissToast: () => set({ latestToast: null }),
 
-  reset: () =>
+  reset: () => {
+    updateSystemBadge(0).catch(() => {});
     set({
       notifications: [],
       unreadCount: 0,
@@ -101,5 +114,6 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       latestToast: null,
       lastSeenId: 0,
       hasInitialized: false,
-    }),
+    });
+  },
 }));

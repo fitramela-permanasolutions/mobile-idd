@@ -23,7 +23,6 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Haptics from 'expo-haptics';
-import * as ScreenCapture from 'expo-screen-capture';
 import { WebView } from 'react-native-webview';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
@@ -95,12 +94,6 @@ export const FilesScreen = () => {
   const [isCreating, setIsCreating] = useState(false);
 
   const currentFolderId = folderPath.length > 0 ? folderPath[folderPath.length - 1].id : 0;
-
-  useEffect(() => {
-    if (settings.prevent_screenshot && (Boolean(previewItem) || Boolean(activeDocEditor))) {
-      ScreenCapture.preventScreenCaptureAsync().catch(() => {});
-    }
-  }, [settings.prevent_screenshot, previewItem, activeDocEditor]);
 
   const loadData = useCallback(async () => {
     try {
@@ -1328,6 +1321,15 @@ export const FilesScreen = () => {
                 </TouchableOpacity>
               </View>
 
+              {settings.prevent_screenshot ? (
+                <View style={[styles.antiScreenshotBanner, { marginHorizontal: 14, marginTop: 8, marginBottom: 4 }]}>
+                  <Ionicons name="shield-checkmark" size={15} color="#b45309" />
+                  <Text style={styles.antiScreenshotBannerText}>
+                    Screenshot & rekam layar tidak diizinkan oleh admin
+                  </Text>
+                </View>
+              ) : null}
+
               <WebView
                 source={{
                   uri:
@@ -1437,7 +1439,7 @@ export const FilesScreen = () => {
                   <View style={styles.antiScreenshotBanner}>
                     <Ionicons name="shield-checkmark" size={16} color="#b45309" />
                     <Text style={styles.antiScreenshotBannerText}>
-                      Proteksi Anti-Screenshot Aktif — Berbagi eksternal dinonaktifkan
+                      Screenshot tidak diizinkan oleh admin — Berbagi eksternal dinonaktifkan
                     </Text>
                   </View>
                 ) : null}

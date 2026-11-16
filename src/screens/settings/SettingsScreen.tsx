@@ -266,22 +266,22 @@ export const SettingsScreen = () => {
 
   const handleTogglePreventScreenshot = async (value: boolean) => {
     try {
-      if (value) {
-        await ScreenCapture.preventScreenCaptureAsync().catch(() => {});
-      } else {
-        await ScreenCapture.allowScreenCaptureAsync().catch(() => {});
-      }
       const res: any = await api.updatePlatformSettings({ prevent_screenshot: value });
       if (res?.data) {
         await setPlatformSettings(res.data);
       } else {
         await setPlatformSettings({ prevent_screenshot: value });
       }
+      if (value) {
+        await ScreenCapture.preventScreenCaptureAsync().catch(() => {});
+      } else {
+        await ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+      }
       Alert.alert(
         'Keamanan Diperbarui',
         value
-          ? 'Fitur Anti-Screenshot & Screen Recording sekarang AKTIF di seluruh aplikasi dan berkas yang dibagikan.'
-          : 'Fitur Anti-Screenshot dinonaktifkan.'
+          ? 'Fitur Anti-Screenshot & Screen Recording sekarang AKTIF. Screenshot tidak diizinkan di seluruh aplikasi dan berkas.'
+          : 'Fitur Anti-Screenshot berhasil dinonaktifkan.'
       );
     } catch (err: any) {
       Alert.alert('Gagal', err.message || 'Tidak dapat mengubah pengaturan Anti-Screenshot.');
