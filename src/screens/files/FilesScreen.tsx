@@ -14,6 +14,8 @@ import {
   Modal,
   TextInput,
   Share,
+  Keyboard,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -21,6 +23,7 @@ import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
+import { LiquidLogoLoader, LiquidLoadingOverlay } from '../../components/LoadingScreen';
 import { api, getCurrentBaseUrl } from '../../api/client';
 import { usePlatformStore } from '../../store/usePlatformStore';
 import {
@@ -144,6 +147,7 @@ export const FilesScreen = () => {
         await api.createFolder({
           title: newTitle.trim(),
           parentId: currentFolderId,
+          parent_id: currentFolderId,
           context: 'file_manager',
         });
         Alert.alert('Sukses', `Folder "${newTitle.trim()}" berhasil dibuat.`);
@@ -189,11 +193,6 @@ export const FilesScreen = () => {
         setIsUploading(true);
 
         const formData = new FormData();
-        formData.append('file', {
-          uri: fileAsset.uri,
-          name: fileAsset.name,
-          type: fileAsset.mimeType || 'application/octet-stream',
-        } as any);
         formData.append('description', `Uploaded via ${settings.app_title} Mobile`);
         if (currentFolderId > 0) {
           formData.append('folderId', String(currentFolderId));
@@ -201,6 +200,11 @@ export const FilesScreen = () => {
         if (selectedCategoryId) {
           formData.append('categoryId', String(selectedCategoryId));
         }
+        formData.append('file', {
+          uri: fileAsset.uri,
+          name: fileAsset.name || `upload-${Date.now()}`,
+          type: fileAsset.mimeType || 'application/octet-stream',
+        } as any);
 
         const uploadRes: any = await api.uploadFile(formData);
         const activeUploadPath =
@@ -512,7 +516,7 @@ export const FilesScreen = () => {
 
           {isLoading ? (
             <View style={styles.loadingBox}>
-              <ActivityIndicator size="large" color={primaryColor} />
+              <LiquidLogoLoader message="Memuat berkas & folder..." />
             </View>
           ) : (
             <FlatList
@@ -811,20 +815,28 @@ export const FilesScreen = () => {
 
       {/* Modal Create Folder / Google Doc / Google Sheet */}
       <Modal visible={showCreateModal} transparent animationType="slide">
-        <View
-          style={[
-            styles.modalOverlay,
-            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
-          ]}
-        >
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>
-              {createType === 'folder'
-                ? 'Buat Folder Baru'
-                : createType === 'gdoc'
-                ? 'Buat Google Docs Baru'
-                : 'Buat Google Sheets Baru'}
-            </Text>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <View
+            style={[
+              styles.modalOverlay,
+              { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+            ]}
+          >
+            <TouchableWithoutFeedback onPress={() => {}}>
+              <View style={styles.modalBox}>
+                <Text style={styles.modalTitle}>
+                  {createType === 'folder'
+                    ? 'Buat Folder Baru'
+                    : createType === 'gdoc'
+                    ? 'Buat Google Docs Baru'
+                    : 'Buat Google Sheets Baru'}
+                </Text>
+
+                {createType === 'folder' && (
+                  <Text style={styles.folderLocationHint}>
+                    Lokasi: Root{folderPath.length > 0 ? ` / ${folderPath.map((f) => f.title).join(' / ')}` : ''}
+                  </Text>
+                )}
 
             <Text style={styles.inputLabel}>Judul / Nama</Text>
             <TextInput
@@ -869,8 +881,12 @@ export const FilesScreen = () => {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
       </Modal>
+
+      <LiquidLoadingOverlay visible={isUploading} message="Mengunggah berkas..." />
 
       {/* In-App File Preview & Action Modal */}
       <Modal
@@ -1068,6 +1084,7 @@ const styles = StyleSheet.create({
   actionBtnsRight: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 6,
     marginLeft: 8,
   },
@@ -1309,6 +1326,16 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0f172a',
     marginBottom: 14,
+  },
+  folderLocationHint: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#00628d',
+    backgroundColor: '#f0f9ff',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginBottom: 12,
   },
   inputLabel: {
     fontSize: 12,

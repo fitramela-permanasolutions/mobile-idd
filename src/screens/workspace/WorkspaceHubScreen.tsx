@@ -11,14 +11,22 @@ import {
   Alert,
   TextInput,
   Modal,
+  Keyboard,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as AuthSession from 'expo-auth-session';
+import * as WebBrowser from 'expo-web-browser';
 import { useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
+import { MiniCalendarPicker } from '../../components/MiniCalendarPicker';
+import { LiquidLogoLoader, LiquidLoadingOverlay } from '../../components/LoadingScreen';
+
+WebBrowser.maybeCompleteAuthSession();
 import { api } from '../../api/client';
 import { usePlatformStore } from '../../store/usePlatformStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -131,9 +139,17 @@ export const WorkspaceHubScreen = () => {
     service: 'drive' | 'docs' | 'sheets' | 'meet' | 'calendar'
   ) => {
     try {
-      const res: any = await api.getGoogleOAuthUrl(service);
+      const appRedirectUri = AuthSession.makeRedirectUri({
+        scheme: 'primeteam',
+        path: 'oauth',
+      });
+      const res: any = await api.getGoogleOAuthUrl(service, appRedirectUri);
       if (res?.data?.auth_url) {
-        await Linking.openURL(res.data.auth_url);
+        const result = await WebBrowser.openAuthSessionAsync(res.data.auth_url, appRedirectUri);
+        if (result.type === 'success') {
+          Alert.alert('Berhasil', `Layanan Google (${service.toUpperCase()}) berhasil diotorisasi.`);
+          await loadTabContent();
+        }
       } else {
         Alert.alert('Info', 'URL otorisasi Google tidak ditemukan.');
       }
@@ -144,12 +160,16 @@ export const WorkspaceHubScreen = () => {
 
   const handleAddTodo = async () => {
     if (!newTodoTitle.trim()) return;
+    Keyboard.dismiss();
     try {
-      await api.createTodo({ title: newTodoTitle.trim() });
+      await api.createTodo({
+        title: newTodoTitle.trim(),
+        startDate: dateInput || new Date().toISOString().slice(0, 10),
+      });
       setNewTodoTitle('');
       loadTabContent();
-    } catch {
-      Alert.alert('Gagal', 'Tidak dapat menambah To-Do.');
+    } catch (err: any) {
+      Alert.alert('Gagal', err.message || 'Tidak dapat menambah To-Do.');
     }
   };
 
@@ -163,22 +183,27 @@ export const WorkspaceHubScreen = () => {
   };
 
   const handleSubmitModal = async () => {
+    Keyboard.dismiss();
     setIsSubmitting(true);
     try {
+      const activeDate = dateInput || new Date().toISOString().slice(0, 10);
+      const activeEndDate = endDateInput || activeDate;
+
       if (activeTab === 'google') {
         if (!titleInput.trim()) throw new Error('Judul meeting wajib diisi.');
         await api.createGoogleMeet({
           title: titleInput.trim(),
           description: descInput.trim(),
-          startTime: `${dateInput} 10:00:00`,
+          startTime: `${activeDate} 10:00:00`,
         });
         Alert.alert('Sukses', 'Jadwal Google Meet berhasil dibuat.');
       } else if (activeTab === 'leaves') {
         if (!descInput.trim()) throw new Error('Alasan cuti wajib diisi.');
+        const resolvedLeaveTypeId = selectedTypeId || leaveTypes[0]?.id || 1;
         await api.createLeave({
-          leaveTypeId: selectedTypeId,
-          startDate: dateInput,
-          endDate: endDateInput || dateInput,
+          leaveTypeId: resolvedLeaveTypeId,
+          startDate: activeDate,
+          endDate: activeEndDate,
           reason: descInput.trim(),
         });
         Alert.alert('Sukses', 'Pengajuan cuti berhasil dikirim.');
@@ -187,8 +212,8 @@ export const WorkspaceHubScreen = () => {
         await api.createEvent({
           title: titleInput.trim(),
           description: descInput.trim(),
-          startDate: dateInput,
-          endDate: endDateInput || dateInput,
+          startDate: activeDate,
+          endDate: activeEndDate,
           color: primaryColor,
         });
         Alert.alert('Sukses', 'Agenda kalender berhasil disimpan.');
@@ -201,10 +226,11 @@ export const WorkspaceHubScreen = () => {
         Alert.alert('Sukses', 'Catatan berhasil disimpan.');
       } else if (activeTab === 'tickets') {
         if (!titleInput.trim()) throw new Error('Subjek tiket wajib diisi.');
+        const resolvedTicketTypeId = selectedTypeId || ticketTypes[0]?.id || 1;
         await api.createTicket({
           title: titleInput.trim(),
           description: descInput.trim() || titleInput.trim(),
-          ticketTypeId: selectedTypeId,
+          ticketTypeId: resolvedTicketTypeId,
         });
         Alert.alert('Sukses', 'Tiket bantuan berhasil dikirim.');
       }
@@ -276,11 +302,13 @@ export const WorkspaceHubScreen = () => {
 
       {isLoading ? (
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color={primaryColor} />
+          <LiquidLogoLoader message="Memuat modul workspace..." />
         </View>
       ) : (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
           {/* TAB 1: GOOGLE MEET & OAUTH STATUS */}
@@ -305,7 +333,7 @@ export const WorkspaceHubScreen = () => {
                     { key: 'meet', label: 'Google Meet Plugin', data: googleStatus?.meet },
                     { key: 'calendar', label: 'Google Calendar Sync', data: googleStatus?.calendar },
                   ].map((svc) => {
-                    const isLive = svc.data?.token_valid;
+                    const isLive = Boolean(svc.data?.token_active || svc.data?.token_valid);
                     return (
                       <View key={svc.key} style={styles.serviceRow}>
                         <View style={{ flex: 1 }}>
@@ -340,6 +368,16 @@ export const WorkspaceHubScreen = () => {
                       </View>
                     );
                   })}
+
+                  <View style={styles.redirectInfoBox}>
+                    <Text style={styles.redirectInfoTitle}>
+                      Authorized Redirect URI (Google Cloud Console):
+                    </Text>
+                    <Text style={styles.redirectInfoUri} selectable>
+                      {googleStatus?.redirect_uri ||
+                        'https://mobileserver.indodefence.net/api/v1/google/oauth/callback'}
+                    </Text>
+                  </View>
                 </Card>
               )}
 
@@ -551,13 +589,19 @@ export const WorkspaceHubScreen = () => {
 
       {/* Modal Form */}
       <Modal visible={showModal} transparent animationType="slide">
-        <View
-          style={[
-            styles.modalOverlay,
-            { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
-          ]}
-        >
-          <View style={styles.modalBox}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
+          <View
+            style={[
+              styles.modalOverlay,
+              { paddingTop: Math.max(insets.top, 20), paddingBottom: Math.max(insets.bottom, 20) },
+            ]}
+          >
+            <TouchableWithoutFeedback onPress={() => {}}>
+              <View style={styles.modalBox}>
+                <ScrollView
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}
+                >
             <Text style={styles.modalTitle}>
               {activeTab === 'google'
                 ? 'Jadwalkan Google Meet'
@@ -643,27 +687,24 @@ export const WorkspaceHubScreen = () => {
             )}
 
             {(activeTab === 'google' || activeTab === 'leaves' || activeTab === 'events') && (
-              <>
-                <Text style={styles.inputLabel}>Tanggal Mulai (YYYY-MM-DD)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={dateInput}
-                  onChangeText={setDateInput}
-                  placeholder="2026-11-10"
-                />
-              </>
+              <MiniCalendarPicker
+                label="Tanggal Mulai"
+                value={dateInput}
+                onChange={(d) => {
+                  setDateInput(d);
+                  if (!endDateInput || endDateInput < d) {
+                    setEndDateInput(d);
+                  }
+                }}
+              />
             )}
 
             {(activeTab === 'leaves' || activeTab === 'events') && (
-              <>
-                <Text style={styles.inputLabel}>Tanggal Selesai (YYYY-MM-DD)</Text>
-                <TextInput
-                  style={styles.textInput}
-                  value={endDateInput}
-                  onChangeText={setEndDateInput}
-                  placeholder="2026-11-10"
-                />
-              </>
+              <MiniCalendarPicker
+                label="Tanggal Selesai"
+                value={endDateInput}
+                onChange={setEndDateInput}
+              />
             )}
 
             <Text style={styles.inputLabel}>
@@ -680,7 +721,10 @@ export const WorkspaceHubScreen = () => {
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={styles.cancelBtn}
-                onPress={() => setShowModal(false)}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setShowModal(false);
+                }}
               >
                 <Text style={styles.cancelText}>Batal</Text>
               </TouchableOpacity>
@@ -694,9 +738,14 @@ export const WorkspaceHubScreen = () => {
                 </Text>
               </TouchableOpacity>
             </View>
+                </ScrollView>
+              </View>
+            </TouchableWithoutFeedback>
           </View>
-        </View>
+        </TouchableWithoutFeedback>
       </Modal>
+
+      <LiquidLoadingOverlay visible={isSubmitting} message="Menyimpan data..." />
     </SafeAreaView>
   );
 };
@@ -953,5 +1002,24 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  redirectInfoBox: {
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  redirectInfoTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 4,
+  },
+  redirectInfoUri: {
+    fontSize: 11,
+    color: '#00628d',
+    fontWeight: '600',
   },
 });

@@ -261,7 +261,11 @@ export const SettingsScreen = () => {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <Header title="Pengaturan" subtitle={`Preferensi ${settings.app_title}`} />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {/* User Card */}
         <Card style={styles.profileCard} onPress={() => navigation.navigate('Profile')}>
           <View style={styles.profileRow}>

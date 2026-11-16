@@ -173,8 +173,21 @@ export const api = {
   // Files, Folders & Categories (PAAS App_folders & Google Drive)
   getFolders: (params?: { parentId?: number; context?: string; contextId?: number }) =>
     apiClient.get('/files/folders', { params }),
-  createFolder: (data: { title: string; parentId?: number; context?: string; contextId?: number }) =>
-    apiClient.post('/files/folders', data),
+  createFolder: (data: {
+    title: string;
+    parentId?: number;
+    parent_id?: number;
+    context?: string;
+    contextId?: number;
+    projectId?: number;
+    project_id?: number;
+  }) =>
+    apiClient.post('/files/folders', {
+      ...data,
+      parent_id: data.parent_id ?? data.parentId ?? 0,
+      parentId: data.parentId ?? data.parent_id ?? 0,
+      project_id: data.project_id ?? data.projectId ?? data.contextId,
+    }),
   toggleStarFolder: (folderId: number) => apiClient.post(`/files/folders/${folderId}/star`),
   deleteFolder: (folderId: number) => apiClient.delete(`/files/folders/${folderId}`),
   getFileCategories: () => apiClient.get('/files/categories'),
@@ -200,8 +213,13 @@ export const api = {
 
   // Google Workspace Integrations (Drive, Docs, Sheets, Meet, Calendar, OAuth2)
   getGoogleStatus: () => apiClient.get('/google/status'),
-  getGoogleOAuthUrl: (service: 'drive' | 'docs' | 'sheets' | 'meet' | 'calendar') =>
-    apiClient.get('/google/oauth/url', { params: { service } }),
+  getGoogleOAuthUrl: (
+    service: 'drive' | 'docs' | 'sheets' | 'meet' | 'calendar',
+    appRedirectUri?: string
+  ) =>
+    apiClient.get('/google/oauth/url', {
+      params: appRedirectUri ? { service, app_redirect_uri: appRedirectUri } : { service },
+    }),
   getGoogleDocs: () => apiClient.get('/google/docs'),
   createGoogleDoc: (data: { title: string; description?: string; clientId?: number }) =>
     apiClient.post('/google/docs', data),
@@ -216,8 +234,21 @@ export const api = {
   getBannersAndAnnouncements: () => apiClient.get('/workspace/announcements'),
   getLeaveTypes: () => apiClient.get('/workspace/leave-types'),
   getLeaves: (onlyMine?: boolean) => apiClient.get('/workspace/leaves', { params: { onlyMine } }),
-  createLeave: (data: { leaveTypeId: number; startDate: string; endDate: string; reason: string }) =>
-    apiClient.post('/workspace/leaves', data),
+  createLeave: (data: {
+    leaveTypeId: number;
+    startDate: string;
+    endDate: string;
+    reason: string;
+  }) =>
+    apiClient.post('/workspace/leaves', {
+      leave_type_id: data.leaveTypeId,
+      leaveTypeId: data.leaveTypeId,
+      start_date: data.startDate,
+      startDate: data.startDate,
+      end_date: data.endDate,
+      endDate: data.endDate,
+      reason: data.reason,
+    }),
   getEvents: () => apiClient.get('/workspace/events'),
   createEvent: (data: {
     title: string;
@@ -228,20 +259,46 @@ export const api = {
     endTime?: string;
     location?: string;
     color?: string;
-  }) => apiClient.post('/workspace/events', data),
+  }) =>
+    apiClient.post('/workspace/events', {
+      title: data.title,
+      description: data.description,
+      start_date: data.startDate,
+      startDate: data.startDate,
+      end_date: data.endDate || data.startDate,
+      endDate: data.endDate || data.startDate,
+      start_time: data.startTime,
+      end_time: data.endTime,
+      location: data.location,
+      color: data.color,
+    }),
   getNotes: (projectId?: number) => apiClient.get('/workspace/notes', { params: { projectId } }),
   createNote: (data: { title: string; description?: string; projectId?: number; isPublic?: boolean }) =>
-    apiClient.post('/workspace/notes', data),
+    apiClient.post('/workspace/notes', {
+      title: data.title,
+      description: data.description,
+      project_id: data.projectId,
+      is_public: data.isPublic,
+    }),
   deleteNote: (id: number) => apiClient.delete(`/workspace/notes/${id}`),
   getTodos: () => apiClient.get('/workspace/todos'),
   createTodo: (data: { title: string; description?: string; startDate?: string }) =>
-    apiClient.post('/workspace/todos', data),
+    apiClient.post('/workspace/todos', {
+      title: data.title,
+      description: data.description,
+      start_date: data.startDate,
+    }),
   toggleTodo: (id: number) => apiClient.patch(`/workspace/todos/${id}/toggle`),
   getTicketTypes: () => apiClient.get('/workspace/ticket-types'),
   getTickets: () => apiClient.get('/workspace/tickets'),
   getTicketById: (id: number) => apiClient.get(`/workspace/tickets/${id}`),
   createTicket: (data: { title: string; description: string; ticketTypeId: number }) =>
-    apiClient.post('/workspace/tickets', data),
+    apiClient.post('/workspace/tickets', {
+      title: data.title,
+      description: data.description,
+      ticket_type_id: data.ticketTypeId,
+      ticketTypeId: data.ticketTypeId,
+    }),
 
   // Platform Settings (Theme, Logo, App Title, Upload Doc Path, Background Login)
   getPlatformSettings: () => apiClient.get('/settings/platform'),

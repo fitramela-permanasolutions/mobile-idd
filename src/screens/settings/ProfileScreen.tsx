@@ -55,7 +55,11 @@ export const ProfileScreen = () => {
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <Header title="Profil Saya" subtitle="Informasi Karyawan" showBack />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {/* User Card */}
         <Card style={styles.card}>
           <View style={styles.avatarSection}>

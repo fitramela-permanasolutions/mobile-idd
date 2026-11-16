@@ -120,7 +120,11 @@ export const TaskDetailScreen = () => {
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <Header title="Detail Tugas" subtitle={task?.project_title} showBack />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {/* Main Task Card */}
         <Card style={styles.card}>
           <View style={styles.headerRow}>

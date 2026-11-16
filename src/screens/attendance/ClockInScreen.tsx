@@ -108,7 +108,11 @@ export const ClockInScreen = () => {
         }}
       />
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {/* Status Card */}
         <Card style={styles.statusCard}>
           <View style={styles.statusRow}>
