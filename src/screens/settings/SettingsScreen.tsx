@@ -15,7 +15,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 import * as ImagePicker from 'expo-image-picker';
-import * as ScreenCapture from 'expo-screen-capture';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Input } from '../../components/Input';
@@ -271,11 +270,6 @@ export const SettingsScreen = () => {
         await setPlatformSettings(res.data);
       } else {
         await setPlatformSettings({ prevent_screenshot: value });
-      }
-      if (value) {
-        await ScreenCapture.preventScreenCaptureAsync().catch(() => {});
-      } else {
-        await ScreenCapture.allowScreenCaptureAsync().catch(() => {});
       }
       Alert.alert(
         'Keamanan Diperbarui',

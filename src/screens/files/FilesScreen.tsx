@@ -67,6 +67,12 @@ export const FilesScreen = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [previewItem, setPreviewItem] = useState<DocumentFile | null>(null);
+  const [viewerState, setViewerState] = useState<{
+    item: DocumentFile;
+    url: string;
+    kind: 'image' | 'video' | 'audio' | 'pdf' | 'office' | 'text' | 'google' | 'unsupported';
+  } | null>(null);
+  const [isOpeningViewer, setIsOpeningViewer] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState<FolderItem | null>(null);
   const [activeDocEditor, setActiveDocEditor] = useState<{
     kind: 'gdoc' | 'gsheet';
@@ -264,6 +270,52 @@ export const FilesScreen = () => {
 
   const handleOpenFile = (item: DocumentFile) => {
     setPreviewItem(item);
+  };
+
+  const getFileViewerKind = (
+    item: DocumentFile
+  ): 'image' | 'video' | 'audio' | 'pdf' | 'office' | 'text' | 'google' | 'unsupported' => {
+    if (item.service_type === 'google' && item.file_id) return 'google';
+    const ext = (item.original_name || '').split('.').pop()?.toLowerCase() || '';
+    if (item.is_image || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
+      return 'image';
+    }
+    if (['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'].includes(ext)) return 'video';
+    if (['mp3', 'wav', 'm4a', 'ogg', 'aac'].includes(ext)) return 'audio';
+    if (ext === 'pdf') return 'pdf';
+    if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) return 'office';
+    if (['txt', 'csv', 'json', 'log', 'md', 'xml'].includes(ext)) return 'text';
+    return 'unsupported';
+  };
+
+  const handleOpenDocumentViewer = async (item: DocumentFile) => {
+    if (isOpeningViewer) return;
+    setIsOpeningViewer(true);
+    try {
+      const kind = getFileViewerKind(item);
+      if (kind === 'google' && item.file_id) {
+        setPreviewItem(null);
+        setViewerState({
+          item,
+          url: `https://drive.google.com/file/d/${item.file_id}/preview`,
+          kind,
+        });
+        return;
+      }
+
+      await api.checkFileDownload(item.id, item.type);
+      const baseDownloadUrl = await buildDownloadUrl(item);
+      const inlineUrl = `${baseDownloadUrl}&inline=1`;
+      setPreviewItem(null);
+      setViewerState({ item, url: inlineUrl, kind });
+    } catch (err: any) {
+      Alert.alert(
+        'Berkas Tidak Tersedia',
+        err?.message || 'Berkas fisik tidak ditemukan di penyimpanan server.'
+      );
+    } finally {
+      setIsOpeningViewer(false);
+    }
   };
 
   const handleDownloadFile = async (item: DocumentFile) => {
@@ -1382,23 +1434,35 @@ export const FilesScreen = () => {
                   </TouchableOpacity>
                 </View>
 
-                {previewItem.is_image && getResolvedPreviewUri(previewItem) ? (
-                  <View style={styles.previewImageContainer}>
-                    <Image
-                      source={{ uri: getResolvedPreviewUri(previewItem)! }}
-                      style={styles.previewFullImage}
-                      resizeMode="contain"
-                    />
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => handleOpenDocumentViewer(previewItem)}
+                  disabled={isOpeningViewer}
+                >
+                  {previewItem.is_image && getResolvedPreviewUri(previewItem) ? (
+                    <View style={styles.previewImageContainer}>
+                      <Image
+                        source={{ uri: getResolvedPreviewUri(previewItem)! }}
+                        style={styles.previewFullImage}
+                        resizeMode="contain"
+                      />
+                    </View>
+                  ) : (
+                    <View style={[styles.previewIconHero, { backgroundColor: `${primaryColor}14` }]}>
+                      <Ionicons
+                        name={getFileIcon(previewItem.original_name)}
+                        size={48}
+                        color={primaryColor}
+                      />
+                    </View>
+                  )}
+                  <View style={styles.tapToPreviewPill}>
+                    <Ionicons name="eye-outline" size={14} color={primaryColor} />
+                    <Text style={[styles.tapToPreviewText, { color: primaryColor }]}>
+                      {isOpeningViewer ? 'Membuka dokumen...' : 'Ketuk lagi untuk membuka dokumen'}
+                    </Text>
                   </View>
-                ) : (
-                  <View style={[styles.previewIconHero, { backgroundColor: `${primaryColor}14` }]}>
-                    <Ionicons
-                      name={getFileIcon(previewItem.original_name)}
-                      size={48}
-                      color={primaryColor}
-                    />
-                  </View>
-                )}
+                </TouchableOpacity>
 
                 <View style={styles.previewMetaCard}>
                   <View style={styles.previewMetaRow}>
@@ -1447,30 +1511,40 @@ export const FilesScreen = () => {
                 <View style={styles.previewActionsCol}>
                   <TouchableOpacity
                     style={[styles.previewPrimaryBtn, { backgroundColor: primaryColor }]}
-                    onPress={() => handleDownloadFile(previewItem)}
-                    disabled={downloadingId === previewItem.id}
+                    onPress={() => handleOpenDocumentViewer(previewItem)}
+                    disabled={isOpeningViewer}
                   >
-                    {downloadingId === previewItem.id ? (
+                    {isOpeningViewer ? (
                       <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
-                      <Ionicons
-                        name={
-                          previewItem.service_type === 'google'
-                            ? 'open-outline'
-                            : 'download-outline'
-                        }
-                        size={18}
-                        color="#ffffff"
-                      />
+                      <Ionicons name="eye-outline" size={18} color="#ffffff" />
                     )}
                     <Text style={styles.previewPrimaryBtnText}>
-                      {downloadingId === previewItem.id
-                        ? 'Memeriksa Berkas...'
-                        : 'Unduh / Buka Berkas'}
+                      {isOpeningViewer ? 'Memuat Dokumen...' : 'Buka / Preview Dokumen'}
                     </Text>
                   </TouchableOpacity>
 
                   <View style={styles.previewSecondaryRow}>
+                    <TouchableOpacity
+                      style={styles.previewSecondaryBtn}
+                      onPress={() => handleDownloadFile(previewItem)}
+                      disabled={downloadingId === previewItem.id}
+                    >
+                      {downloadingId === previewItem.id ? (
+                        <ActivityIndicator size="small" color="#334155" />
+                      ) : (
+                        <Ionicons
+                          name={
+                            previewItem.service_type === 'google'
+                              ? 'open-outline'
+                              : 'download-outline'
+                          }
+                          size={16}
+                          color="#334155"
+                        />
+                      )}
+                      <Text style={styles.previewSecondaryBtnText}>Unduh</Text>
+                    </TouchableOpacity>
                     {!settings.prevent_screenshot ? (
                       <TouchableOpacity
                         style={styles.previewSecondaryBtn}
@@ -1491,6 +1565,172 @@ export const FilesScreen = () => {
               </>
             ) : null}
           </View>
+        </View>
+      </Modal>
+
+      {/* Full-Screen Adaptive Document Viewer Modal (Image, Video, Audio, PDF, Office, Text, Google Drive) */}
+      <Modal
+        visible={Boolean(viewerState)}
+        animationType="slide"
+        onRequestClose={() => setViewerState(null)}
+      >
+        <View
+          style={[
+            styles.safeArea,
+            {
+              backgroundColor: viewerState?.kind === 'video' ? '#000000' : '#f8fafc',
+              paddingTop: Math.max(
+                insets.top,
+                Platform.OS === 'android' ? RNStatusBar.currentHeight || 24 : 0
+              ),
+              paddingBottom: Math.max(insets.bottom, 8),
+            },
+          ]}
+        >
+          {viewerState ? (
+            <>
+              <View style={styles.editorHeader}>
+                <TouchableOpacity
+                  style={styles.editorBackBtn}
+                  onPress={() => setViewerState(null)}
+                >
+                  <Ionicons name="arrow-back" size={20} color="#0f172a" />
+                </TouchableOpacity>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.editorTitle} numberOfLines={1}>
+                    {viewerState.item.original_name}
+                  </Text>
+                  <Text style={styles.editorSubtitle}>
+                    {viewerState.item.file_size_formatted} • {viewerState.kind.toUpperCase()}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.editorExtBtn}
+                  onPress={() => handleDownloadFile(viewerState.item)}
+                >
+                  <Ionicons name="download-outline" size={20} color={primaryColor} />
+                </TouchableOpacity>
+              </View>
+
+              {settings.prevent_screenshot ? (
+                <View style={[styles.antiScreenshotBanner, { marginHorizontal: 14, marginTop: 8, marginBottom: 4 }]}>
+                  <Ionicons name="shield-checkmark" size={15} color="#b45309" />
+                  <Text style={styles.antiScreenshotBannerText}>
+                    Screenshot & rekam layar tidak diizinkan oleh admin
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={{ flex: 1 }}>
+                {viewerState.kind === 'image' ? (
+                  <ScrollView
+                    style={{ flex: 1, backgroundColor: '#0f172a' }}
+                    contentContainerStyle={{
+                      flexGrow: 1,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                    }}
+                    maximumZoomScale={4}
+                    minimumZoomScale={1}
+                    centerContent
+                  >
+                    <Image
+                      source={{ uri: viewerState.url }}
+                      style={{ width: '100%', height: '100%', minHeight: 420 }}
+                      resizeMode="contain"
+                    />
+                  </ScrollView>
+                ) : viewerState.kind === 'video' ? (
+                  <WebView
+                    source={{
+                      html: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"></head><body style="margin:0;padding:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh;"><video src="${viewerState.url}" controls autoplay playsinline style="width:100%;max-height:100vh;outline:none;"></video></body></html>`,
+                    }}
+                    style={{ flex: 1, backgroundColor: '#000000' }}
+                    allowsInlineMediaPlayback
+                    mediaPlaybackRequiresUserAction={false}
+                    allowsFullscreenVideo
+                    javaScriptEnabled
+                    startInLoadingState
+                    renderLoading={() => (
+                      <View style={[styles.webViewLoading, { backgroundColor: '#000000' }]}>
+                        <LiquidLogoLoader message="Memuat video..." />
+                      </View>
+                    )}
+                  />
+                ) : viewerState.kind === 'audio' ? (
+                  <WebView
+                    source={{
+                      html: `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:24px;background:#f8fafc;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;"><div style="font-weight:700;color:#0f172a;margin-bottom:16px;text-align:center;">${viewerState.item.original_name.replace(/</g, '&lt;')}</div><audio src="${viewerState.url}" controls autoplay style="width:100%;max-width:420px;"></audio></body></html>`,
+                    }}
+                    style={{ flex: 1, backgroundColor: '#f8fafc' }}
+                    allowsInlineMediaPlayback
+                    mediaPlaybackRequiresUserAction={false}
+                    javaScriptEnabled
+                  />
+                ) : viewerState.kind === 'pdf' || viewerState.kind === 'office' ? (
+                  <WebView
+                    source={{
+                      uri:
+                        viewerState.kind === 'pdf' && Platform.OS === 'ios'
+                          ? viewerState.url
+                          : `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(
+                              viewerState.url
+                            )}`,
+                    }}
+                    style={{ flex: 1 }}
+                    scalesPageToFit
+                    nestedScrollEnabled
+                    javaScriptEnabled
+                    domStorageEnabled
+                    startInLoadingState
+                    renderLoading={() => (
+                      <View style={styles.webViewLoading}>
+                        <LiquidLogoLoader message="Memuat dokumen..." />
+                      </View>
+                    )}
+                  />
+                ) : viewerState.kind === 'text' || viewerState.kind === 'google' ? (
+                  <WebView
+                    source={{ uri: viewerState.url }}
+                    style={{ flex: 1 }}
+                    scalesPageToFit
+                    nestedScrollEnabled
+                    javaScriptEnabled
+                    domStorageEnabled
+                    thirdPartyCookiesEnabled
+                    sharedCookiesEnabled
+                    startInLoadingState
+                    renderLoading={() => (
+                      <View style={styles.webViewLoading}>
+                        <LiquidLogoLoader message="Memuat dokumen..." />
+                      </View>
+                    )}
+                  />
+                ) : (
+                  <View style={styles.viewerUnsupported}>
+                    <Ionicons
+                      name={getFileIcon(viewerState.item.original_name)}
+                      size={56}
+                      color={primaryColor}
+                    />
+                    <Text style={styles.viewerUnsupportedTitle}>
+                      Format berkas tidak mendukung preview langsung
+                    </Text>
+                    <Text style={styles.viewerUnsupportedDesc}>
+                      Unduh berkas untuk membukanya menggunakan aplikasi pendukung di perangkat Anda.
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.previewPrimaryBtn, { backgroundColor: primaryColor, marginTop: 16, paddingHorizontal: 20 }]}
+                      onPress={() => handleDownloadFile(viewerState.item)}
+                    >
+                      <Ionicons name="download-outline" size={18} color="#ffffff" />
+                      <Text style={styles.previewPrimaryBtnText}>Unduh Berkas</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            </>
+          ) : null}
         </View>
       </Modal>
     </SafeAreaView>
@@ -2049,5 +2289,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#92400e',
+  },
+  tapToPreviewPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  tapToPreviewText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  viewerUnsupported: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 28,
+  },
+  viewerUnsupportedTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginTop: 14,
+    textAlign: 'center',
+  },
+  viewerUnsupportedDesc: {
+    fontSize: 13,
+    color: '#64748b',
+    marginTop: 6,
+    textAlign: 'center',
+    lineHeight: 19,
   },
 });
