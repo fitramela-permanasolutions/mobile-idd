@@ -13,6 +13,8 @@ import {
   Modal,
   Keyboard,
   TouchableWithoutFeedback,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as AuthSession from 'expo-auth-session';
@@ -66,6 +68,16 @@ export const WorkspaceHubScreen = () => {
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [ticketTypes, setTicketTypes] = useState<Array<{ id: number; title: string }>>([]);
+  const [ticketClients, setTicketClients] = useState<Array<{ id: number; company_name: string }>>([]);
+  const [ticketProjects, setTicketProjects] = useState<Array<{ id: number; title: string; client_id: number }>>([]);
+  const [ticketStaff, setTicketStaff] = useState<Array<{ id: number; name: string }>>([]);
+  const [ticketStatusFilter, setTicketStatusFilter] = useState<'all' | 'open' | 'closed'>('all');
+  const [selectedClientId, setSelectedClientId] = useState<number>(0);
+  const [selectedProjectId, setSelectedProjectId] = useState<number>(0);
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState<number>(0);
+  const [activeTicketDetail, setActiveTicketDetail] = useState<any | null>(null);
+  const [ticketReplyText, setTicketReplyText] = useState('');
+  const [isReplyingTicket, setIsReplyingTicket] = useState(false);
 
   // Modal state for creating items
   const [showModal, setShowModal] = useState(false);
@@ -116,14 +128,18 @@ export const WorkspaceHubScreen = () => {
         if (notesRes?.data) setNotes(notesRes.data);
         if (todosRes?.data) setTodos(todosRes.data);
       } else if (activeTab === 'tickets') {
-        const [ticketsRes, tTypesRes]: any = await Promise.all([
-          api.getTickets(),
-          api.getTicketTypes(),
+        const [ticketsRes, optionsRes]: any = await Promise.all([
+          api.getTickets(ticketStatusFilter === 'all' ? undefined : ticketStatusFilter),
+          api.getTicketOptions(),
         ]);
         if (ticketsRes?.data) setTickets(ticketsRes.data);
-        if (tTypesRes?.data) {
-          setTicketTypes(tTypesRes.data);
-          if (tTypesRes.data.length > 0) setSelectedTypeId(tTypesRes.data[0].id);
+        if (optionsRes?.data) {
+          const tTypes = optionsRes.data.ticket_types || [];
+          setTicketTypes(tTypes);
+          if (tTypes.length > 0) setSelectedTypeId(tTypes[0].id);
+          setTicketClients(optionsRes.data.clients || []);
+          setTicketProjects(optionsRes.data.projects || []);
+          setTicketStaff(optionsRes.data.staff || []);
         }
       }
     } catch {
@@ -132,7 +148,7 @@ export const WorkspaceHubScreen = () => {
       setIsLoading(false);
       setRefreshing(false);
     }
-  }, [activeTab]);
+  }, [activeTab, ticketStatusFilter]);
 
   useEffect(() => {
     setIsLoading(true);
@@ -240,6 +256,9 @@ export const WorkspaceHubScreen = () => {
           title: titleInput.trim(),
           description: descInput.trim() || titleInput.trim(),
           ticketTypeId: resolvedTicketTypeId,
+          clientId: selectedClientId || 0,
+          projectId: selectedProjectId || 0,
+          assignedTo: selectedAssigneeId || 0,
         });
         Alert.alert('Sukses', 'Tiket bantuan berhasil dikirim.');
       }
@@ -252,6 +271,49 @@ export const WorkspaceHubScreen = () => {
       Alert.alert('Perhatian', err.message || 'Gagal menyimpan data.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const openTicketDetail = async (ticketId: number) => {
+    try {
+      const res: any = await api.getTicketById(ticketId);
+      if (res?.data) {
+        setActiveTicketDetail(res.data);
+        setTicketReplyText('');
+      }
+    } catch (err: any) {
+      Alert.alert('Info', err.message || 'Gagal memuat detail tiket.');
+    }
+  };
+
+  const handleReplyTicket = async () => {
+    if (!activeTicketDetail || !ticketReplyText.trim()) return;
+    Keyboard.dismiss();
+    setIsReplyingTicket(true);
+    try {
+      const res: any = await api.replyTicket(activeTicketDetail.id, ticketReplyText.trim());
+      if (res?.data) {
+        setActiveTicketDetail(res.data);
+      }
+      setTicketReplyText('');
+      loadTabContent();
+    } catch (err: any) {
+      Alert.alert('Gagal', err.message || 'Gagal mengirim balasan tiket.');
+    } finally {
+      setIsReplyingTicket(false);
+    }
+  };
+
+  const handleToggleTicketStatus = async (nextStatus: 'open' | 'closed') => {
+    if (!activeTicketDetail) return;
+    try {
+      const res: any = await api.updateTicketStatus(activeTicketDetail.id, nextStatus);
+      if (res?.data) {
+        setActiveTicketDetail(res.data);
+      }
+      loadTabContent();
+    } catch (err: any) {
+      Alert.alert('Gagal', err.message || 'Gagal memperbarui status tiket.');
     }
   };
 
@@ -314,6 +376,10 @@ export const WorkspaceHubScreen = () => {
           <LiquidLogoLoader message="Memuat modul workspace..." />
         </View>
       ) : (
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -725,36 +791,36 @@ export const WorkspaceHubScreen = () => {
                 </TouchableOpacity>
               </View>
 
+              <View style={styles.ticketFilterRow}>
+                {[
+                  { key: 'all', label: 'Semua' },
+                  { key: 'open', label: 'Aktif / Open' },
+                  { key: 'closed', label: 'Selesai' },
+                ].map((f) => {
+                  const active = ticketStatusFilter === f.key;
+                  return (
+                    <TouchableOpacity
+                      key={f.key}
+                      style={[
+                        styles.typeChip,
+                        active && { backgroundColor: primaryColor, borderColor: primaryColor },
+                      ]}
+                      onPress={() => setTicketStatusFilter(f.key as any)}
+                    >
+                      <Text style={[styles.typeChipText, active && { color: '#ffffff' }]}>
+                        {f.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               {tickets.map((tk) => (
                 <Card
                   key={tk.id}
                   style={styles.itemCard}
-                  onPress={() =>
-                    setDetailPopup({
-                      title: `#${tk.id} - ${tk.title}`,
-                      badge: tk.status.toUpperCase(),
-                      badgeColor: tk.status === 'closed' ? '#64748b' : '#10b981',
-                      rows: [
-                        { label: 'Kategori', value: tk.ticket_type_title },
-                        { label: 'Klien', value: tk.client_name },
-                        { label: 'Ditangani', value: tk.assigned_to_name },
-                        { label: 'Dibuat', value: formatDate(tk.created_at) },
-                      ],
-                    })
-                  }
-                  onLongPress={() =>
-                    setDetailPopup({
-                      title: `#${tk.id} - ${tk.title}`,
-                      badge: tk.status.toUpperCase(),
-                      badgeColor: tk.status === 'closed' ? '#64748b' : '#10b981',
-                      rows: [
-                        { label: 'Kategori', value: tk.ticket_type_title },
-                        { label: 'Klien', value: tk.client_name },
-                        { label: 'Ditangani', value: tk.assigned_to_name },
-                        { label: 'Dibuat', value: formatDate(tk.created_at) },
-                      ],
-                    })
-                  }
+                  onPress={() => openTicketDetail(tk.id)}
+                  onLongPress={() => openTicketDetail(tk.id)}
                 >
                   <View style={styles.itemHeaderBetween}>
                     <Badge label={tk.ticket_type_title} color={primaryColor} />
@@ -767,17 +833,24 @@ export const WorkspaceHubScreen = () => {
                     #{tk.id} - {tk.title}
                   </Text>
                   <Text style={styles.itemMeta}>
-                    Klien: {tk.client_name} • Ditangani: {tk.assigned_to_name}
+                    Partner: {tk.client_name}
+                    {tk.project_title ? ` • ${tk.project_title}` : ''} • Ditangani:{' '}
+                    {tk.assigned_to_name}
                   </Text>
                 </Card>
               ))}
             </>
           )}
         </ScrollView>
+        </KeyboardAvoidingView>
       )}
 
       {/* Modal Form */}
       <Modal visible={showModal} transparent animationType="slide">
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View
             style={[
@@ -833,34 +906,185 @@ export const WorkspaceHubScreen = () => {
               </View>
             )}
 
-            {activeTab === 'tickets' && ticketTypes.length > 0 && (
-              <View style={{ marginBottom: 12 }}>
-                <Text style={styles.inputLabel}>Kategori Tiket</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {ticketTypes.map((tt) => (
-                    <TouchableOpacity
-                      key={tt.id}
-                      style={[
-                        styles.typeChip,
-                        selectedTypeId === tt.id && {
-                          backgroundColor: primaryColor,
-                          borderColor: primaryColor,
-                        },
-                      ]}
-                      onPress={() => setSelectedTypeId(tt.id)}
-                    >
-                      <Text
+            {activeTab === 'tickets' && (
+              <>
+                {ticketTypes.length > 0 && (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={styles.inputLabel}>Kategori Tiket</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      {ticketTypes.map((tt) => (
+                        <TouchableOpacity
+                          key={tt.id}
+                          style={[
+                            styles.typeChip,
+                            selectedTypeId === tt.id && {
+                              backgroundColor: primaryColor,
+                              borderColor: primaryColor,
+                            },
+                          ]}
+                          onPress={() => setSelectedTypeId(tt.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.typeChipText,
+                              selectedTypeId === tt.id && { color: '#ffffff' },
+                            ]}
+                          >
+                            {tt.title}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {ticketClients.length > 0 && (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={styles.inputLabel}>Partner / Klien (Opsional)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <TouchableOpacity
                         style={[
-                          styles.typeChipText,
-                          selectedTypeId === tt.id && { color: '#ffffff' },
+                          styles.typeChip,
+                          selectedClientId === 0 && {
+                            backgroundColor: primaryColor,
+                            borderColor: primaryColor,
+                          },
                         ]}
+                        onPress={() => setSelectedClientId(0)}
                       >
-                        {tt.title}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
+                        <Text
+                          style={[
+                            styles.typeChipText,
+                            selectedClientId === 0 && { color: '#ffffff' },
+                          ]}
+                        >
+                          Internal
+                        </Text>
+                      </TouchableOpacity>
+                      {ticketClients.slice(0, 15).map((cl) => (
+                        <TouchableOpacity
+                          key={cl.id}
+                          style={[
+                            styles.typeChip,
+                            selectedClientId === cl.id && {
+                              backgroundColor: primaryColor,
+                              borderColor: primaryColor,
+                            },
+                          ]}
+                          onPress={() => setSelectedClientId(cl.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.typeChipText,
+                              selectedClientId === cl.id && { color: '#ffffff' },
+                            ]}
+                          >
+                            {cl.company_name}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {ticketProjects.length > 0 && (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={styles.inputLabel}>Project / Bagian (Opsional)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <TouchableOpacity
+                        style={[
+                          styles.typeChip,
+                          selectedProjectId === 0 && {
+                            backgroundColor: primaryColor,
+                            borderColor: primaryColor,
+                          },
+                        ]}
+                        onPress={() => setSelectedProjectId(0)}
+                      >
+                        <Text
+                          style={[
+                            styles.typeChipText,
+                            selectedProjectId === 0 && { color: '#ffffff' },
+                          ]}
+                        >
+                          Umum
+                        </Text>
+                      </TouchableOpacity>
+                      {ticketProjects.slice(0, 15).map((pr) => (
+                        <TouchableOpacity
+                          key={pr.id}
+                          style={[
+                            styles.typeChip,
+                            selectedProjectId === pr.id && {
+                              backgroundColor: primaryColor,
+                              borderColor: primaryColor,
+                            },
+                          ]}
+                          onPress={() => setSelectedProjectId(pr.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.typeChipText,
+                              selectedProjectId === pr.id && { color: '#ffffff' },
+                            ]}
+                          >
+                            {pr.title}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {ticketStaff.length > 0 && (
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={styles.inputLabel}>Assign Ke Tim (Opsional)</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      <TouchableOpacity
+                        style={[
+                          styles.typeChip,
+                          selectedAssigneeId === 0 && {
+                            backgroundColor: primaryColor,
+                            borderColor: primaryColor,
+                          },
+                        ]}
+                        onPress={() => setSelectedAssigneeId(0)}
+                      >
+                        <Text
+                          style={[
+                            styles.typeChipText,
+                            selectedAssigneeId === 0 && { color: '#ffffff' },
+                          ]}
+                        >
+                          Auto / Unassigned
+                        </Text>
+                      </TouchableOpacity>
+                      {ticketStaff.slice(0, 15).map((st) => (
+                        <TouchableOpacity
+                          key={st.id}
+                          style={[
+                            styles.typeChip,
+                            selectedAssigneeId === st.id && {
+                              backgroundColor: primaryColor,
+                              borderColor: primaryColor,
+                            },
+                          ]}
+                          onPress={() => setSelectedAssigneeId(st.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.typeChipText,
+                              selectedAssigneeId === st.id && { color: '#ffffff' },
+                            ]}
+                          >
+                            {st.name}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </>
             )}
 
             {activeTab !== 'leaves' && (
@@ -932,9 +1156,141 @@ export const WorkspaceHubScreen = () => {
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
 
       <LiquidLoadingOverlay visible={isSubmitting} message="Menyimpan data..." />
+
+      {/* Full Ticket Detail & Conversation Modal */}
+      <Modal
+        visible={Boolean(activeTicketDetail)}
+        animationType="slide"
+        onRequestClose={() => setActiveTicketDetail(null)}
+      >
+        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+          {activeTicketDetail ? (
+            <KeyboardAvoidingView
+              style={{ flex: 1 }}
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            >
+              <View style={styles.ticketDetailHeader}>
+                <TouchableOpacity
+                  style={styles.ticketBackBtn}
+                  onPress={() => setActiveTicketDetail(null)}
+                >
+                  <Ionicons name="arrow-back" size={22} color="#0f172a" />
+                </TouchableOpacity>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.ticketHeaderTitle} numberOfLines={1}>
+                    Tiket #{activeTicketDetail.id}
+                  </Text>
+                  <Text style={styles.ticketHeaderSub} numberOfLines={1}>
+                    {activeTicketDetail.ticket_type_title}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[
+                    styles.ticketStatusBtn,
+                    {
+                      backgroundColor:
+                        activeTicketDetail.status === 'closed' ? '#10b981' : '#64748b',
+                    },
+                  ]}
+                  onPress={() =>
+                    handleToggleTicketStatus(
+                      activeTicketDetail.status === 'closed' ? 'open' : 'closed'
+                    )
+                  }
+                >
+                  <Text style={styles.ticketStatusBtnText}>
+                    {activeTicketDetail.status === 'closed' ? 'Buka Lagi' : 'Tutup Tiket'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                style={{ flex: 1 }}
+                contentContainerStyle={{ padding: 16 }}
+                keyboardShouldPersistTaps="handled"
+              >
+                <Card style={styles.sectionCard}>
+                  <View style={styles.itemHeaderBetween}>
+                    <Badge
+                      label={String(activeTicketDetail.status || 'new').toUpperCase()}
+                      color={activeTicketDetail.status === 'closed' ? '#64748b' : '#10b981'}
+                    />
+                    <Text style={styles.itemMeta}>
+                      {formatDate(activeTicketDetail.created_at)}
+                    </Text>
+                  </View>
+                  <Text style={[styles.itemTitle, { fontSize: 17, marginTop: 10 }]}>
+                    {activeTicketDetail.title}
+                  </Text>
+                  <View style={[styles.detailMetaBox, { marginTop: 12, marginBottom: 0 }]}>
+                    <View style={styles.detailMetaRow}>
+                      <Text style={styles.detailMetaLabel}>Partner / Klien</Text>
+                      <Text style={styles.detailMetaValue}>
+                        {activeTicketDetail.client_name || 'Internal'}
+                      </Text>
+                    </View>
+                    {activeTicketDetail.project_title ? (
+                      <View style={styles.detailMetaRow}>
+                        <Text style={styles.detailMetaLabel}>Project / Bagian</Text>
+                        <Text style={styles.detailMetaValue}>
+                          {activeTicketDetail.project_title}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <View style={styles.detailMetaRow}>
+                      <Text style={styles.detailMetaLabel}>Ditangani Oleh</Text>
+                      <Text style={styles.detailMetaValue}>
+                        {activeTicketDetail.assigned_to_name || 'Unassigned'}
+                      </Text>
+                    </View>
+                  </View>
+                </Card>
+
+                <Text style={[styles.listTitle, { marginBottom: 10 }]}>
+                  Percakapan & Balasan ({activeTicketDetail.comments?.length || 0})
+                </Text>
+
+                {(activeTicketDetail.comments || []).map((c: any) => (
+                  <Card key={c.id} style={styles.itemCard}>
+                    <View style={styles.itemHeaderBetween}>
+                      <Text style={[styles.itemTitle, { fontSize: 13, color: primaryColor }]}>
+                        {c.author_name}
+                      </Text>
+                      <Text style={styles.itemMeta}>{formatDate(c.created_at)}</Text>
+                    </View>
+                    <Text style={[styles.itemDesc, { marginTop: 6 }]}>{c.description}</Text>
+                  </Card>
+                ))}
+              </ScrollView>
+
+              <View style={styles.ticketReplyBar}>
+                <TextInput
+                  style={styles.ticketReplyInput}
+                  placeholder="Tulis balasan tiket..."
+                  value={ticketReplyText}
+                  onChangeText={setTicketReplyText}
+                  multiline
+                />
+                <TouchableOpacity
+                  style={[styles.ticketSendBtn, { backgroundColor: primaryColor }]}
+                  onPress={handleReplyTicket}
+                  disabled={isReplyingTicket}
+                >
+                  {isReplyingTicket ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Ionicons name="send" size={18} color="#ffffff" />
+                  )}
+                </TouchableOpacity>
+              </View>
+            </KeyboardAvoidingView>
+          ) : null}
+        </SafeAreaView>
+      </Modal>
 
       {/* Tap / Long-Press Detail Popup Modal */}
       <Modal
@@ -1314,5 +1670,76 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
     textAlign: 'right',
+  },
+  ticketFilterRow: {
+    flexDirection: 'row',
+    marginBottom: 12,
+  },
+  ticketDetailHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    gap: 10,
+  },
+  ticketBackBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ticketHeaderTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  ticketHeaderSub: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  ticketStatusBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  ticketStatusBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  ticketReplyBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    gap: 8,
+  },
+  ticketReplyInput: {
+    flex: 1,
+    maxHeight: 96,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+    backgroundColor: '#f8fafc',
+    color: '#0f172a',
+  },
+  ticketSendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

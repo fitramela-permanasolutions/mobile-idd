@@ -16,6 +16,8 @@ import {
   Share,
   Keyboard,
   TouchableWithoutFeedback,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -900,6 +902,10 @@ export const FilesScreen = () => {
 
       {/* Modal Create Folder / Google Doc / Google Sheet */}
       <Modal visible={showCreateModal} transparent animationType="slide">
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View
             style={[
@@ -969,6 +975,7 @@ export const FilesScreen = () => {
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
 
       <LiquidLoadingOverlay visible={isUploading} message="Mengunggah berkas..." />
@@ -1167,6 +1174,10 @@ export const FilesScreen = () => {
         animationType="slide"
         onRequestClose={() => setEditingGoogleMeta(null)}
       >
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
           <View
             style={[
@@ -1217,6 +1228,7 @@ export const FilesScreen = () => {
             </TouchableWithoutFeedback>
           </View>
         </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Full-Screen In-App Google Docs & Sheets Editor / Preview WebView Modal */}

@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Image,
   Animated,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,6 +40,17 @@ export const DashboardScreen = () => {
   const [myTasks, setMyTasks] = useState<Task[]>([]);
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [banners, setBanners] = useState<any[]>([]);
+  const [summary, setSummary] = useState<{
+    events_today: number;
+    projects_completed: number;
+    open_tickets: number;
+    task_status_breakdown: { to_do: number; in_progress: number; done: number };
+  }>({
+    events_today: 0,
+    projects_completed: 0,
+    open_tickets: 0,
+    task_status_breakdown: { to_do: 0, in_progress: 0, done: 0 },
+  });
   const [iconError, setIconError] = useState(false);
   const bellScale = useRef(new Animated.Value(1)).current;
 
@@ -70,10 +82,11 @@ export const DashboardScreen = () => {
     try {
       await Promise.allSettled([checkStatus(), fetchPlatformSettings(), fetchNotifications(true)]);
 
-      const [projectsRes, tasksRes, annRes] = await Promise.allSettled([
+      const [projectsRes, tasksRes, annRes, sumRes] = await Promise.allSettled([
         api.getProjects({ status: 'open', onlyMyProjects: true }),
         api.getTasks({ onlyMyTasks: true, activeOnly: true }),
         api.getBannersAndAnnouncements(),
+        api.getDashboardSummary(),
       ]);
 
       if (projectsRes.status === 'fulfilled' && (projectsRes.value as any)?.data) {
@@ -85,6 +98,9 @@ export const DashboardScreen = () => {
       if (annRes.status === 'fulfilled' && (annRes.value as any)?.data) {
         setAnnouncements((annRes.value as any).data.announcements || []);
         setBanners((annRes.value as any).data.banners || []);
+      }
+      if (sumRes.status === 'fulfilled' && (sumRes.value as any)?.data) {
+        setSummary((sumRes.value as any).data);
       }
     } catch {
       // Continue with available state
@@ -253,6 +269,64 @@ export const DashboardScreen = () => {
             color="#f59e0b"
           />
         </View>
+
+        <View style={[styles.statsRow, { marginTop: 8 }]}>
+          <StatCard
+            title="Event Hari Ini"
+            value={summary.events_today}
+            icon="calendar-outline"
+            color="#8b5cf6"
+          />
+          <StatCard
+            title="Tiket Aktif"
+            value={summary.open_tickets}
+            icon="help-buoy-outline"
+            color="#10b981"
+          />
+        </View>
+
+        {/* Task Status Overview + Web Portal Shortcut */}
+        <Card style={styles.taskSummaryCard}>
+          <View style={styles.taskSummaryHeader}>
+            <Text style={styles.taskSummaryTitle}>Grafik Status Tugas</Text>
+            <Text style={styles.taskSummaryMeta}>
+              Project Selesai: {summary.projects_completed}
+            </Text>
+          </View>
+          <View style={styles.breakdownRow}>
+            <View style={styles.breakdownItem}>
+              <Text style={[styles.breakdownCount, { color: '#64748b' }]}>
+                {summary.task_status_breakdown.to_do}
+              </Text>
+              <Text style={styles.breakdownLabel}>To Do</Text>
+            </View>
+            <View style={styles.breakdownItem}>
+              <Text style={[styles.breakdownCount, { color: '#f59e0b' }]}>
+                {summary.task_status_breakdown.in_progress}
+              </Text>
+              <Text style={styles.breakdownLabel}>Doing</Text>
+            </View>
+            <View style={styles.breakdownItem}>
+              <Text style={[styles.breakdownCount, { color: '#10b981' }]}>
+                {summary.task_status_breakdown.done}
+              </Text>
+              <Text style={styles.breakdownLabel}>Done</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={[styles.webPortalBtn, { borderColor: `${primaryColor}35`, backgroundColor: `${primaryColor}0D` }]}
+            onPress={() => {
+              const url = settings.web_app_url || 'https://indodefence.net';
+              Linking.openURL(url).catch(() => {});
+            }}
+          >
+            <Ionicons name="globe-outline" size={16} color={primaryColor} />
+            <Text style={[styles.webPortalText, { color: primaryColor }]} numberOfLines={1}>
+              Buka Portal Web Utama ({(settings.web_app_url || 'https://indodefence.net').replace(/^https?:\/\//i, '')})
+            </Text>
+            <Ionicons name="open-outline" size={15} color={primaryColor} />
+          </TouchableOpacity>
+        </Card>
 
         {/* Enriched Platform Modules & Google Workspace Shortcuts */}
         <View style={styles.sectionHeader}>
@@ -756,5 +830,64 @@ const styles = StyleSheet.create({
   taskCountText: {
     fontSize: 12,
     color: '#64748b',
+  },
+  taskSummaryCard: {
+    marginTop: 12,
+    marginBottom: 4,
+    padding: 14,
+  },
+  taskSummaryHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  taskSummaryTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  taskSummaryMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    paddingVertical: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  breakdownItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  breakdownCount: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  breakdownLabel: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  webPortalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  webPortalText: {
+    fontSize: 12,
+    fontWeight: '700',
+    flexShrink: 1,
   },
 });

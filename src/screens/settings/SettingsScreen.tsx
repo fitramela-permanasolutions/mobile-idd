@@ -8,6 +8,9 @@ import {
   Alert,
   Image,
   Switch,
+  KeyboardAvoidingView,
+  Platform,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getFriendlyErrorMessage } from '../../utils/errorHandler';
@@ -50,6 +53,9 @@ export const SettingsScreen = () => {
   const [uploadDocPath, setUploadDocPath] = useState(settings.upload_doc_path || '../paas/files');
   const [isSavingPath, setIsSavingPath] = useState(false);
 
+  const [webAppUrl, setWebAppUrl] = useState(settings.web_app_url || 'https://indodefence.net');
+  const [isSavingWebUrl, setIsSavingWebUrl] = useState(false);
+
   const [appTitleInput, setAppTitleInput] = useState(settings.app_title || '');
   const [footerTextInput, setFooterTextInput] = useState(settings.footer_copyright_text || '');
   const [isSavingBranding, setIsSavingBranding] = useState(false);
@@ -65,9 +71,15 @@ export const SettingsScreen = () => {
 
   useEffect(() => {
     setUploadDocPath(settings.upload_doc_path || '../paas/files');
+    setWebAppUrl(settings.web_app_url || 'https://indodefence.net');
     setAppTitleInput(settings.app_title || '');
     setFooterTextInput(settings.footer_copyright_text || '');
-  }, [settings.upload_doc_path, settings.app_title, settings.footer_copyright_text]);
+  }, [
+    settings.upload_doc_path,
+    settings.web_app_url,
+    settings.app_title,
+    settings.footer_copyright_text,
+  ]);
 
   const handleTestApiConnection = async () => {
     if (!apiUrl.trim()) return;
@@ -139,6 +151,30 @@ export const SettingsScreen = () => {
       Alert.alert('Gagal', err.message || 'Gagal memperbarui pengaturan platform.');
     } finally {
       setIsSavingBranding(false);
+    }
+  };
+
+  const handleSaveWebAppUrl = async () => {
+    if (!webAppUrl.trim()) {
+      Alert.alert('Perhatian', 'URL Web Utama PrimeTeam tidak boleh kosong.');
+      return;
+    }
+    setIsSavingWebUrl(true);
+    try {
+      const res: any = await api.updatePlatformSettings({ web_app_url: webAppUrl.trim() });
+      if (res?.data) {
+        await setPlatformSettings(res.data);
+      } else {
+        await fetchPlatformSettings();
+      }
+      Alert.alert(
+        'Sukses',
+        `URL Web Utama PrimeTeam berhasil disimpan ke database:\n${res?.data?.web_app_url || webAppUrl.trim()}`
+      );
+    } catch (err: any) {
+      Alert.alert('Gagal', err.message || 'Gagal menyimpan URL Web Utama.');
+    } finally {
+      setIsSavingWebUrl(false);
     }
   };
 
@@ -261,6 +297,10 @@ export const SettingsScreen = () => {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <Header title="Pengaturan" subtitle={`Preferensi ${settings.app_title}`} />
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -551,6 +591,52 @@ export const SettingsScreen = () => {
                 </View>
               )}
             </Card>
+
+            {/* 4. URL Portal Web Utama PrimeTeam (web_app_url) */}
+            <Card style={styles.brandingCard}>
+              <View style={styles.pathHeaderRow}>
+                <Ionicons name="globe-outline" size={20} color={primaryColor} />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.subSectionTitle}>
+                    URL Web Utama PrimeTeam (web_app_url)
+                  </Text>
+                  <Text style={styles.mediaItemDesc}>
+                    Rujukan portal web utama untuk fitur lanjutan (Reports, Team Management, dll).
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ marginTop: 12 }}>
+                <Input
+                  label="URL Website PrimeTeam Utama"
+                  value={webAppUrl}
+                  onChangeText={setWebAppUrl}
+                  placeholder="https://indodefence.net"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <View style={styles.apiActionRow}>
+                  <Button
+                    title="Simpan URL Web"
+                    size="small"
+                    onPress={handleSaveWebAppUrl}
+                    isLoading={isSavingWebUrl}
+                    icon={<Ionicons name="save-outline" size={15} color="#ffffff" />}
+                    style={{ backgroundColor: primaryColor }}
+                  />
+                  <Button
+                    title="Buka Web"
+                    variant="outline"
+                    size="small"
+                    onPress={() => {
+                      const url = settings.web_app_url || 'https://indodefence.net';
+                      Linking.openURL(url).catch(() => {});
+                    }}
+                    icon={<Ionicons name="open-outline" size={15} color={primaryColor} />}
+                  />
+                </View>
+              </View>
+            </Card>
           </>
         )}
 
@@ -638,6 +724,7 @@ export const SettingsScreen = () => {
           style={styles.logoutBtn}
         />
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };

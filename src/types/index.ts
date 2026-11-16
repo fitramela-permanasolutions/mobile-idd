@@ -320,7 +320,11 @@ export interface TicketItem {
   last_activity_at: string;
   ticket_type_id: number;
   ticket_type_title: string;
+  client_id?: number;
   client_name: string;
+  project_id?: number;
+  project_title?: string | null;
+  assigned_to?: number;
   assigned_to_name: string;
 }
 

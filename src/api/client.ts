@@ -293,18 +293,37 @@ export const api = {
       start_date: data.startDate,
     }),
   toggleTodo: (id: number) => apiClient.patch(`/workspace/todos/${id}/toggle`),
+  getDashboardSummary: () => apiClient.get('/workspace/dashboard-summary'),
+  getTicketOptions: () => apiClient.get('/workspace/ticket-options'),
   getTicketTypes: () => apiClient.get('/workspace/ticket-types'),
-  getTickets: () => apiClient.get('/workspace/tickets'),
+  getTickets: (status?: string) =>
+    apiClient.get('/workspace/tickets', { params: status ? { status } : undefined }),
   getTicketById: (id: number) => apiClient.get(`/workspace/tickets/${id}`),
-  createTicket: (data: { title: string; description: string; ticketTypeId: number }) =>
+  createTicket: (data: {
+    title: string;
+    description: string;
+    ticketTypeId: number;
+    clientId?: number;
+    projectId?: number;
+    assignedTo?: number;
+    labels?: string;
+  }) =>
     apiClient.post('/workspace/tickets', {
       title: data.title,
       description: data.description,
       ticket_type_id: data.ticketTypeId,
       ticketTypeId: data.ticketTypeId,
+      client_id: data.clientId || 0,
+      project_id: data.projectId || 0,
+      assigned_to: data.assignedTo || 0,
+      labels: data.labels || '',
     }),
+  replyTicket: (id: number, description: string, isNote = false) =>
+    apiClient.post(`/workspace/tickets/${id}/reply`, { description, is_note: isNote }),
+  updateTicketStatus: (id: number, status: 'new' | 'open' | 'client_replied' | 'closed') =>
+    apiClient.patch(`/workspace/tickets/${id}/status`, { status }),
 
-  // Platform Settings (Theme, Logo, App Title, Upload Doc Path, Background Login)
+  // Platform Settings (Theme, Logo, App Title, Upload Doc Path, Web App URL, Background Login)
   getPlatformSettings: () => apiClient.get('/settings/platform'),
   updatePlatformSettings: (data: {
     default_theme_color?: string;
@@ -312,6 +331,7 @@ export const api = {
     app_title?: string;
     footer_copyright_text?: string;
     upload_doc_path?: string;
+    web_app_url?: string;
     show_logo_in_signin_page?: boolean;
     show_background_image_in_signin_page?: boolean;
   }) => apiClient.put('/settings/platform', data),
