@@ -169,6 +169,10 @@ export const api = {
       transformRequest: (d) => d,
       timeout: 60000,
     }),
+  deleteProjectFile: (projectId: number, fileId: number) =>
+    apiClient.delete(`/projects/${projectId}/files/${fileId}`),
+  deleteProjectComment: (projectId: number, commentId: number) =>
+    apiClient.delete(`/projects/${projectId}/comments/${commentId}`),
   getProjectChat: (id: number) => apiClient.get(`/projects/${id}/chat`),
   sendProjectChat: (id: number, message: string, formData?: FormData) =>
     formData

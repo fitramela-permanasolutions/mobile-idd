@@ -389,7 +389,9 @@ export const DashboardScreen = () => {
             <View style={[styles.shortcutIcon, { backgroundColor: '#ffedd5' }]}>
               <Ionicons name="create-outline" size={24} color="#ea580c" />
             </View>
-            <Text style={styles.shortcutLabel}>To-Do & Note</Text>
+            <Text style={styles.shortcutLabel}>
+              {settings.show_todo !== false ? 'To-Do & Note' : 'Catatan'}
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -409,18 +411,22 @@ export const DashboardScreen = () => {
             <View style={[styles.shortcutIcon, { backgroundColor: `${primaryColor}15` }]}>
               <Ionicons name="git-branch-outline" size={24} color={primaryColor} />
             </View>
-            <Text style={styles.shortcutLabel}>Kanban Tugas</Text>
+            <Text style={styles.shortcutLabel}>
+              {settings.show_kanban !== false ? 'Kanban Tugas' : 'Daftar Tugas'}
+            </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.shortcutItem}
-            onPress={() => navigation.navigate('AttendanceHistory')}
-          >
-            <View style={[styles.shortcutIcon, { backgroundColor: '#f1f5f9' }]}>
-              <Ionicons name="time-outline" size={24} color="#475569" />
-            </View>
-            <Text style={styles.shortcutLabel}>Log Presensi</Text>
-          </TouchableOpacity>
+          {settings.show_attendance !== false && (
+            <TouchableOpacity
+              style={styles.shortcutItem}
+              onPress={() => navigation.navigate('AttendanceHistory')}
+            >
+              <View style={[styles.shortcutIcon, { backgroundColor: '#f1f5f9' }]}>
+                <Ionicons name="time-outline" size={24} color="#475569" />
+              </View>
+              <Text style={styles.shortcutLabel}>Log Presensi</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* My Tasks Preview */}

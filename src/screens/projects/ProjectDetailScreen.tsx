@@ -11,8 +11,9 @@ import {
   Image,
   Linking,
   KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Header } from '../../components/Header';
@@ -25,7 +26,7 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePlatformStore, getProjectLabels } from '../../store/usePlatformStore';
 import { useAuthStore } from '../../store/useAuthStore';
-import { canWriteInProject, isClientRole } from '../../utils/rbac';
+import { canWriteInProject, isClientRole, isAdminOrSuperAdmin, isPicRole } from '../../utils/rbac';
 import { pusherClient } from '../../utils/pusherClient';
 import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 
@@ -35,11 +36,13 @@ export const ProjectDetailScreen = () => {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const { projectId, title } = route.params;
+  const insets = useSafeAreaInsets();
   const { settings } = usePlatformStore();
   const { user } = useAuthStore();
   const primaryColor = settings.primary_color || '#00628d';
   const projectLabels = getProjectLabels(settings);
   const canWrite = canWriteInProject(user);
+  const canManageProject = isAdminOrSuperAdmin(user) || isPicRole(user);
   const isClient = isClientRole(user);
 
   const [project, setProject] = useState<Project | null>(null);
@@ -311,6 +314,44 @@ export const ProjectDetailScreen = () => {
     }
   };
 
+  const handleDeleteProjectFile = (fileId: number, fileName: string) => {
+    if (!canManageProject) return;
+    Alert.alert('Hapus Berkas', `Hapus "${fileName}" dari ${projectLabels.lower} ini?`, [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteProjectFile(projectId, fileId);
+            setProjectFiles((prev) => prev.filter((f) => f.id !== fileId));
+          } catch (err: any) {
+            Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menghapus berkas.'));
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteProjectComment = (commentId: number) => {
+    if (!canManageProject) return;
+    Alert.alert('Hapus Komentar', 'Hapus komentar ini?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteProjectComment(projectId, commentId);
+            setComments((prev) => prev.filter((c) => c.id !== commentId));
+          } catch (err: any) {
+            Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menghapus komentar.'));
+          }
+        },
+      },
+    ]);
+  };
+
   const resolveMediaUrl = (url?: string | null) => {
     if (!url) return '';
     return url.startsWith('http') ? url : `${serverRoot}${url}`;
@@ -377,11 +418,16 @@ export const ProjectDetailScreen = () => {
         })}
       </ScrollView>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
+      >
       <ScrollView
         ref={subTab === 'chat' ? chatScrollRef : undefined}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: subTab === 'chat' ? 24 : 96 }]}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
       >
         {subTab === 'overview' && (
           <>
@@ -601,58 +647,7 @@ export const ProjectDetailScreen = () => {
               })
             )}
 
-            {canWrite ? (
-              <Card style={styles.composerCard}>
-                {chatAttachment && (
-                  <View style={styles.pendingAttachRow}>
-                    <Ionicons name="attach" size={15} color={primaryColor} />
-                    <Text style={styles.pendingAttachText} numberOfLines={1}>
-                      {chatAttachment.name}
-                    </Text>
-                    <TouchableOpacity onPress={() => setChatAttachment(null)}>
-                      <Ionicons name="close-circle" size={18} color="#ef4444" />
-                    </TouchableOpacity>
-                  </View>
-                )}
-                <View style={styles.composerRow}>
-                  <TouchableOpacity
-                    style={styles.attachIconBtn}
-                    onPress={async () => {
-                      const p = await pickFileOrPhoto('gallery');
-                      if (p) setChatAttachment(p);
-                    }}
-                  >
-                    <Ionicons name="image-outline" size={20} color="#475569" />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.attachIconBtn}
-                    onPress={async () => {
-                      const p = await pickFileOrPhoto('file');
-                      if (p) setChatAttachment(p);
-                    }}
-                  >
-                    <Ionicons name="attach" size={20} color="#475569" />
-                  </TouchableOpacity>
-                  <TextInput
-                    style={styles.composerInput}
-                    placeholder="Ketik pesan grup..."
-                    value={chatText}
-                    onChangeText={setChatText}
-                  />
-                  <TouchableOpacity
-                    style={[styles.sendBtn, { backgroundColor: primaryColor }]}
-                    onPress={handleSendChat}
-                    disabled={isSendingChat}
-                  >
-                    {isSendingChat ? (
-                      <ActivityIndicator size="small" color="#ffffff" />
-                    ) : (
-                      <Ionicons name="send" size={16} color="#ffffff" />
-                    )}
-                  </TouchableOpacity>
-                </View>
-              </Card>
-            ) : (
+            {!canWrite && (
               <View style={styles.readOnlyNotice}>
                 <Ionicons name="eye-outline" size={16} color="#64748b" />
                 <Text style={styles.readOnlyNoticeText}>
@@ -737,7 +732,14 @@ export const ProjectDetailScreen = () => {
                 <Card key={c.id} style={styles.taskCard}>
                   <View style={styles.taskHeader}>
                     <Text style={[styles.chatSender, { color: primaryColor }]}>{c.author_name}</Text>
-                    <Text style={styles.noteMeta}>{formatDate(c.created_at)}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={styles.noteMeta}>{formatDate(c.created_at)}</Text>
+                      {canManageProject && (
+                        <TouchableOpacity onPress={() => handleDeleteProjectComment(c.id)}>
+                          <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
                   <Text style={styles.noteDesc}>{c.description}</Text>
                   {Array.isArray(c.attachments) &&
@@ -831,6 +833,14 @@ export const ProjectDetailScreen = () => {
                         {f.file_size_formatted} • Oleh {f.uploaded_by_name} • {formatDate(f.created_at)}
                       </Text>
                     </View>
+                    {canManageProject && (
+                      <TouchableOpacity
+                        onPress={() => handleDeleteProjectFile(f.id, f.original_name)}
+                        style={{ padding: 6 }}
+                      >
+                        <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                      </TouchableOpacity>
+                    )}
                   </View>
                   {f.is_image && f.preview_url ? (
                     <Image
@@ -895,6 +905,75 @@ export const ProjectDetailScreen = () => {
           </View>
         )}
       </ScrollView>
+
+      {/* Sticky WhatsApp-style Group Chat Composer (never covered by keyboard) */}
+      {subTab === 'chat' && canWrite && (
+        <View
+          style={[
+            styles.stickyChatComposer,
+            { paddingBottom: Math.max(insets.bottom, 8) },
+          ]}
+        >
+          {chatAttachment && (
+            <View style={styles.pendingAttachRow}>
+              <Ionicons name="attach" size={15} color={primaryColor} />
+              <Text style={styles.pendingAttachText} numberOfLines={1}>
+                {chatAttachment.name}
+              </Text>
+              <TouchableOpacity onPress={() => setChatAttachment(null)}>
+                <Ionicons name="close-circle" size={18} color="#ef4444" />
+              </TouchableOpacity>
+            </View>
+          )}
+          <View style={styles.composerRow}>
+            <TouchableOpacity
+              style={styles.attachIconBtn}
+              onPress={async () => {
+                const p = await pickFileOrPhoto('camera');
+                if (p) setChatAttachment(p);
+              }}
+            >
+              <Ionicons name="camera-outline" size={20} color="#475569" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.attachIconBtn}
+              onPress={async () => {
+                const p = await pickFileOrPhoto('gallery');
+                if (p) setChatAttachment(p);
+              }}
+            >
+              <Ionicons name="image-outline" size={20} color="#475569" />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.attachIconBtn}
+              onPress={async () => {
+                const p = await pickFileOrPhoto('file');
+                if (p) setChatAttachment(p);
+              }}
+            >
+              <Ionicons name="attach" size={20} color="#475569" />
+            </TouchableOpacity>
+            <TextInput
+              style={styles.composerInput}
+              placeholder="Ketik pesan grup..."
+              value={chatText}
+              onChangeText={setChatText}
+              onFocus={() => setTimeout(() => chatScrollRef.current?.scrollToEnd({ animated: true }), 200)}
+            />
+            <TouchableOpacity
+              style={[styles.sendBtn, { backgroundColor: primaryColor }]}
+              onPress={handleSendChat}
+              disabled={isSendingChat}
+            >
+              {isSendingChat ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Ionicons name="send" size={16} color="#ffffff" />
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -1236,5 +1315,12 @@ const styles = StyleSheet.create({
     color: '#475569',
     fontWeight: '600',
     flex: 1,
+  },
+  stickyChatComposer: {
+    backgroundColor: '#ffffff',
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    paddingHorizontal: 12,
+    paddingTop: 10,
   },
 });

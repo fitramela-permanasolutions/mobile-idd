@@ -173,12 +173,13 @@ export const LoginScreen = () => {
   const content = (
     <SafeAreaView style={styles.safeAreaTransparent} edges={['top', 'bottom', 'left', 'right']}>
       <KeyboardAvoidingView
-        behavior="padding"
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardView}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 64 }]}
           keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
         >
           {/* Dynamic Logo & App Title */}
           <View style={styles.header}>

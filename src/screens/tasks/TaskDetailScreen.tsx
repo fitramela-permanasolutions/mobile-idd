@@ -11,8 +11,9 @@ import {
   KeyboardAvoidingView,
   Image,
   Linking,
+  Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Header } from '../../components/Header';
@@ -32,6 +33,7 @@ import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 export const TaskDetailScreen = () => {
   const route = useRoute<any>();
   const { taskId } = route.params;
+  const insets = useSafeAreaInsets();
   const { settings } = usePlatformStore();
   const { user } = useAuthStore();
   const primaryColor = settings.primary_color || '#00628d';
@@ -285,12 +287,14 @@ export const TaskDetailScreen = () => {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior="padding"
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
       >
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
       >
         {/* Main Task Card */}
         <Card style={styles.card}>
