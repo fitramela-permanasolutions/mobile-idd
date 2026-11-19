@@ -140,16 +140,24 @@ export const LoginScreen = () => {
 
     setIsGoogleLoading(true);
     try {
-      const redirectUri = AuthSession.makeRedirectUri({ scheme: 'primeteam' });
+      const apiBase = await getCurrentBaseUrl();
+      // Google OAuth 2.0 requires an HTTPS redirect_uri for Web Client IDs;
+      // backend /auth/google/callback bridges back to the mobile app scheme (primeteam:// or exp://).
+      const httpsCallbackUrl = `${apiBase.replace(/\/+$/, '')}/auth/google/callback`;
+      const appReturnUrl = AuthSession.makeRedirectUri({
+        scheme: 'primeteam',
+        path: 'google-auth',
+      });
       const authUrl =
         `https://accounts.google.com/o/oauth2/v2/auth` +
         `?client_id=${encodeURIComponent(clientId)}` +
-        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+        `&redirect_uri=${encodeURIComponent(httpsCallbackUrl)}` +
         `&response_type=token` +
         `&scope=${encodeURIComponent('openid email profile')}` +
+        `&state=${encodeURIComponent(appReturnUrl)}` +
         `&prompt=select_account`;
 
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, appReturnUrl);
       if (result.type === 'success' && result.url) {
         const hashPart = result.url.split('#')[1] || result.url.split('?')[1] || '';
         const params = new URLSearchParams(hashPart);
