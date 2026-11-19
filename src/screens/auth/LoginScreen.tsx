@@ -141,26 +141,25 @@ export const LoginScreen = () => {
     setIsGoogleLoading(true);
     try {
       const apiBase = await getCurrentBaseUrl();
-      // Google OAuth 2.0 requires an HTTPS redirect_uri for Web Client IDs;
-      // backend /auth/google/callback bridges back to the mobile app scheme (primeteam:// or exp://).
-      const httpsCallbackUrl = `${apiBase.replace(/\/+$/, '')}/auth/google/callback`;
+      // Backend /auth/google/start initiates compliant Google OAuth 2.0 Authorization Code Flow
+      // using Web Client ID + HTTPS callback (/api/v1/auth/google/callback), then bridges back to the app.
       const appReturnUrl = AuthSession.makeRedirectUri({
         scheme: 'primeteam',
         path: 'google-auth',
       });
-      const authUrl =
-        `https://accounts.google.com/o/oauth2/v2/auth` +
-        `?client_id=${encodeURIComponent(clientId)}` +
-        `&redirect_uri=${encodeURIComponent(httpsCallbackUrl)}` +
-        `&response_type=token` +
-        `&scope=${encodeURIComponent('openid email profile')}` +
-        `&state=${encodeURIComponent(appReturnUrl)}` +
-        `&prompt=select_account`;
+      const startUrl =
+        `${apiBase.replace(/\/+$/, '')}/auth/google/start` +
+        `?app_redirect_uri=${encodeURIComponent(appReturnUrl)}`;
 
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, appReturnUrl);
+      const result = await WebBrowser.openAuthSessionAsync(startUrl, appReturnUrl);
       if (result.type === 'success' && result.url) {
         const hashPart = result.url.split('#')[1] || result.url.split('?')[1] || '';
         const params = new URLSearchParams(hashPart);
+        const oauthErr = params.get('error');
+        if (oauthErr) {
+          setError(`Autentikasi Google dibatalkan atau gagal (${oauthErr}).`);
+          return;
+        }
         const accessToken = params.get('access_token') || undefined;
         const idToken = params.get('id_token') || undefined;
         if (accessToken || idToken) {

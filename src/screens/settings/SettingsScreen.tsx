@@ -85,6 +85,7 @@ export const SettingsScreen = () => {
   const [pusherSecret, setPusherSecret] = useState('');
   const [pusherCluster, setPusherCluster] = useState(settings.pusher_cluster || 'ap1');
   const [googleClientId, setGoogleClientId] = useState(settings.google_oauth_client_id || '');
+  const [googleClientSecret, setGoogleClientSecret] = useState('');
   const [isSavingPusher, setIsSavingPusher] = useState(false);
 
   // Active Device Sessions Modal (Admin)
@@ -107,6 +108,7 @@ export const SettingsScreen = () => {
             setPusherSecret(res.data.pusher_secret || '');
             setPusherCluster(res.data.pusher_cluster || 'ap1');
             setGoogleClientId(res.data.google_oauth_client_id || '');
+            setGoogleClientSecret(res.data.google_oauth_client_secret || '');
           }
         })
         .catch(() => {});
@@ -193,6 +195,7 @@ export const SettingsScreen = () => {
         pusher_secret: pusherSecret.trim(),
         pusher_cluster: pusherCluster.trim() || 'ap1',
         google_oauth_client_id: googleClientId.trim(),
+        google_oauth_client_secret: googleClientSecret.trim(),
       });
       if (res?.data) await setPlatformSettings(res.data);
       Alert.alert('Sukses', 'Kredensial Pusher & Google Sign-In berhasil disimpan.');
@@ -1147,12 +1150,23 @@ export const SettingsScreen = () => {
                 autoCapitalize="none"
               />
               <Input
-                label="Google OAuth Client ID (untuk Login dengan Google)"
+                label="Google OAuth Client ID (Tipe Web Application — Android, iOS & Web)"
                 value={googleClientId}
                 onChangeText={setGoogleClientId}
                 placeholder="xxxx.apps.googleusercontent.com"
                 autoCapitalize="none"
               />
+              <Input
+                label="Google OAuth Client Secret (Tipe Web Application)"
+                value={googleClientSecret}
+                onChangeText={setGoogleClientSecret}
+                placeholder="GOCSPX-..."
+                isPassword
+              />
+              <Text style={styles.pathHintText}>
+                Authorized Redirect URI di Google Cloud Console:{'\n'}
+                https://mobileserver.indodefence.net/api/v1/auth/google/callback
+              </Text>
               <Button
                 title="Simpan Kredensial Pusher & Google"
                 size="small"
