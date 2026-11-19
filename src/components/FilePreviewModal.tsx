@@ -47,12 +47,12 @@ type ViewerKind =
   | 'unsupported';
 
 function detectViewerKind(file: PreviewFileTarget): ViewerKind {
-  if (file.serviceType === 'google' && file.fileId) return 'google';
   const nameOrUrl = (file.title || file.url || '').split('?')[0];
   const ext = nameOrUrl.split('.').pop()?.toLowerCase() || '';
   if (file.isImage || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].includes(ext)) {
     return 'image';
   }
+  if (file.serviceType === 'google' && file.fileId) return 'google';
   if (['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'].includes(ext)) return 'video';
   if (['mp3', 'wav', 'm4a', 'ogg', 'aac'].includes(ext)) return 'audio';
   if (ext === 'pdf') return 'pdf';
