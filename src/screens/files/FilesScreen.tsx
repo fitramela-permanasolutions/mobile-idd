@@ -29,6 +29,7 @@ import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { LiquidLogoLoader, LiquidLoadingOverlay } from '../../components/LoadingScreen';
+import { copyTextToClipboard } from '../../components/FilePreviewModal';
 import { api, getCurrentBaseUrl } from '../../api/client';
 import { usePlatformStore } from '../../store/usePlatformStore';
 import {
@@ -711,7 +712,7 @@ export const FilesScreen = () => {
                 <Card
                   style={styles.fileCard}
                   onPress={() => handleOpenFile(item)}
-                  onLongPress={() => handleOpenFile(item)}
+                  onLongPress={() => handleOpenDocumentViewer(item)}
                 >
                   <View style={styles.fileRow}>
                     {thumbUri ? (
@@ -1535,23 +1536,30 @@ export const FilesScreen = () => {
                   <View style={styles.previewSecondaryRow}>
                     <TouchableOpacity
                       style={styles.previewSecondaryBtn}
+                      onPress={async () => {
+                        const url = await buildDownloadUrl(previewItem);
+                        const ok = await copyTextToClipboard(url);
+                        if (ok) {
+                          Alert.alert('URL Disalin', 'Tautan berkas berhasil disalin ke clipboard.');
+                        } else {
+                          Alert.alert('Tautan Berkas', url);
+                        }
+                      }}
+                    >
+                      <Ionicons name="copy-outline" size={16} color="#334155" />
+                      <Text style={styles.previewSecondaryBtnText}>Salin URL</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.previewSecondaryBtn}
                       onPress={() => handleDownloadFile(previewItem)}
                       disabled={downloadingId === previewItem.id}
                     >
                       {downloadingId === previewItem.id ? (
                         <ActivityIndicator size="small" color="#334155" />
                       ) : (
-                        <Ionicons
-                          name={
-                            previewItem.service_type === 'google'
-                              ? 'open-outline'
-                              : 'download-outline'
-                          }
-                          size={16}
-                          color="#334155"
-                        />
+                        <Ionicons name="globe-outline" size={16} color="#334155" />
                       )}
-                      <Text style={styles.previewSecondaryBtnText}>Unduh</Text>
+                      <Text style={styles.previewSecondaryBtnText}>Buka di Web</Text>
                     </TouchableOpacity>
                     {!settings.prevent_screenshot ? (
                       <TouchableOpacity
@@ -1562,12 +1570,6 @@ export const FilesScreen = () => {
                         <Text style={styles.previewSecondaryBtnText}>Bagikan</Text>
                       </TouchableOpacity>
                     ) : null}
-                    <TouchableOpacity
-                      style={styles.previewSecondaryBtn}
-                      onPress={() => setPreviewItem(null)}
-                    >
-                      <Text style={styles.previewSecondaryBtnText}>Tutup</Text>
-                    </TouchableOpacity>
                   </View>
                 </View>
               </>
@@ -1736,6 +1738,40 @@ export const FilesScreen = () => {
                     </TouchableOpacity>
                   </View>
                 )}
+              </View>
+
+              {/* Viewer Bottom Action Bar: Copy URL, Open in Web, Share */}
+              <View style={[styles.previewSecondaryRow, { paddingHorizontal: 14, paddingTop: 10, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: '#e2e8f0' }]}>
+                <TouchableOpacity
+                  style={styles.previewSecondaryBtn}
+                  onPress={async () => {
+                    const ok = await copyTextToClipboard(viewerState.url);
+                    if (ok) {
+                      Alert.alert('URL Disalin', 'Tautan berkas berhasil disalin ke clipboard.');
+                    } else {
+                      Alert.alert('Tautan Berkas', viewerState.url);
+                    }
+                  }}
+                >
+                  <Ionicons name="copy-outline" size={16} color="#334155" />
+                  <Text style={styles.previewSecondaryBtnText}>Salin URL</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.previewSecondaryBtn, { backgroundColor: primaryColor, borderColor: primaryColor }]}
+                  onPress={() => Linking.openURL(viewerState.url).catch(() => {})}
+                >
+                  <Ionicons name="globe-outline" size={16} color="#ffffff" />
+                  <Text style={[styles.previewSecondaryBtnText, { color: '#ffffff' }]}>Buka di Web</Text>
+                </TouchableOpacity>
+                {!settings.prevent_screenshot ? (
+                  <TouchableOpacity
+                    style={styles.previewSecondaryBtn}
+                    onPress={() => handleShareFile(viewerState.item)}
+                  >
+                    <Ionicons name="share-social-outline" size={16} color="#334155" />
+                    <Text style={styles.previewSecondaryBtnText}>Bagikan</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             </>
           ) : null}

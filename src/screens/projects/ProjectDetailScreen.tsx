@@ -20,6 +20,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
+import { FilePreviewModal, PreviewFileTarget } from '../../components/FilePreviewModal';
+import * as Haptics from 'expo-haptics';
 import { api, getCurrentBaseUrl } from '../../api/client';
 import { Project, Task } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
@@ -82,6 +84,7 @@ export const ProjectDetailScreen = () => {
     text: string;
   } | null>(null);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [previewTarget, setPreviewTarget] = useState<PreviewFileTarget | null>(null);
   const chatScrollRef = useRef<any>(null);
 
   const loadTasks = useCallback(
@@ -711,7 +714,23 @@ export const ProjectDetailScreen = () => {
                         att.is_image ? (
                           <TouchableOpacity
                             key={idx}
-                            onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                            onPress={() =>
+                              setPreviewTarget({
+                                title: att.original_name || 'Foto',
+                                url: resolveMediaUrl(att.url),
+                                isImage: true,
+                                uploadedBy: m.sender_name,
+                              })
+                            }
+                            onLongPress={() => {
+                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                              setPreviewTarget({
+                                title: att.original_name || 'Foto',
+                                url: resolveMediaUrl(att.url),
+                                isImage: true,
+                                uploadedBy: m.sender_name,
+                              });
+                            }}
                           >
                             <Image
                               source={{ uri: resolveMediaUrl(att.url) }}
@@ -723,7 +742,23 @@ export const ProjectDetailScreen = () => {
                           <TouchableOpacity
                             key={idx}
                             style={styles.attachmentChip}
-                            onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                            onPress={() =>
+                              setPreviewTarget({
+                                title: att.original_name || 'Dokumen',
+                                url: resolveMediaUrl(att.url),
+                                isImage: false,
+                                uploadedBy: m.sender_name,
+                              })
+                            }
+                            onLongPress={() => {
+                              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                              setPreviewTarget({
+                                title: att.original_name || 'Dokumen',
+                                url: resolveMediaUrl(att.url),
+                                isImage: false,
+                                uploadedBy: m.sender_name,
+                              });
+                            }}
                           >
                             <Ionicons name="document-attach-outline" size={14} color={primaryColor} />
                             <Text style={[styles.attachmentChipText, { color: primaryColor }]} numberOfLines={1}>
@@ -849,7 +884,23 @@ export const ProjectDetailScreen = () => {
                       att.is_image ? (
                         <TouchableOpacity
                           key={idx}
-                          onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                          onPress={() =>
+                            setPreviewTarget({
+                              title: att.original_name || 'Foto',
+                              url: resolveMediaUrl(att.url),
+                              isImage: true,
+                              uploadedBy: c.author_name,
+                            })
+                          }
+                          onLongPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                            setPreviewTarget({
+                              title: att.original_name || 'Foto',
+                              url: resolveMediaUrl(att.url),
+                              isImage: true,
+                              uploadedBy: c.author_name,
+                            });
+                          }}
                         >
                           <Image
                             source={{ uri: resolveMediaUrl(att.url) }}
@@ -861,7 +912,23 @@ export const ProjectDetailScreen = () => {
                         <TouchableOpacity
                           key={idx}
                           style={styles.attachmentChip}
-                          onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                          onPress={() =>
+                            setPreviewTarget({
+                              title: att.original_name || 'Dokumen',
+                              url: resolveMediaUrl(att.url),
+                              isImage: false,
+                              uploadedBy: c.author_name,
+                            })
+                          }
+                          onLongPress={() => {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                            setPreviewTarget({
+                              title: att.original_name || 'Dokumen',
+                              url: resolveMediaUrl(att.url),
+                              isImage: false,
+                              uploadedBy: c.author_name,
+                            });
+                          }}
                         >
                           <Ionicons name="document-attach-outline" size={14} color={primaryColor} />
                           <Text style={[styles.attachmentChipText, { color: primaryColor }]} numberOfLines={1}>
@@ -919,7 +986,30 @@ export const ProjectDetailScreen = () => {
                 <Card
                   key={f.id}
                   style={styles.taskCard}
-                  onPress={() => Linking.openURL(resolveMediaUrl(f.preview_url)).catch(() => {})}
+                  onPress={() =>
+                    setPreviewTarget({
+                      title: f.original_name,
+                      url: resolveMediaUrl(f.preview_url),
+                      fileSizeFormatted: f.file_size_formatted,
+                      uploadedBy: f.uploaded_by_name,
+                      createdAt: f.created_at,
+                      isImage: f.is_image,
+                      serviceType: f.service_type,
+                      fileId: f.file_id,
+                    })
+                  }
+                  onLongPress={() =>
+                    setPreviewTarget({
+                      title: f.original_name,
+                      url: resolveMediaUrl(f.preview_url),
+                      fileSizeFormatted: f.file_size_formatted,
+                      uploadedBy: f.uploaded_by_name,
+                      createdAt: f.created_at,
+                      isImage: f.is_image,
+                      serviceType: f.service_type,
+                      fileId: f.file_id,
+                    })
+                  }
                 >
                   <View style={styles.taskHeader}>
                     <Ionicons
@@ -1146,6 +1236,9 @@ export const ProjectDetailScreen = () => {
           </View>
         </View>
       </Modal>
+
+      {/* In-App File & Photo Preview Modal (with Copy URL, Open in Web, Share & Hold support) */}
+      <FilePreviewModal file={previewTarget} onClose={() => setPreviewTarget(null)} />
     </SafeAreaView>
   );
 };
