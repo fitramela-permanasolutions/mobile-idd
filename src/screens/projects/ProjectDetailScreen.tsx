@@ -12,6 +12,7 @@ import {
   Linking,
   KeyboardAvoidingView,
   Platform,
+  Modal,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -75,6 +76,12 @@ export const ProjectDetailScreen = () => {
   } | null>(null);
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const [editingItem, setEditingItem] = useState<{
+    kind: 'chat' | 'comment' | 'file';
+    id: number;
+    text: string;
+  } | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const chatScrollRef = useRef<any>(null);
 
   const loadTasks = useCallback(
@@ -143,6 +150,16 @@ export const ProjectDetailScreen = () => {
       'new-message',
       (msg: any) => {
         if (!msg?.id) return;
+        if (msg.action === 'edit') {
+          setChatMessages((prev) =>
+            prev.map((m) => (m.id === msg.id ? { ...m, message: msg.message } : m))
+          );
+          return;
+        }
+        if (msg.action === 'delete') {
+          setChatMessages((prev) => prev.filter((m) => m.id !== msg.id));
+          return;
+        }
         setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
       }
     );
@@ -152,6 +169,16 @@ export const ProjectDetailScreen = () => {
       'new-comment',
       (c: any) => {
         if (!c?.id) return;
+        if (c.action === 'edit') {
+          setComments((prev) =>
+            prev.map((x) => (x.id === c.id ? { ...x, description: c.description } : x))
+          );
+          return;
+        }
+        if (c.action === 'delete') {
+          setComments((prev) => prev.filter((x) => x.id !== c.id));
+          return;
+        }
         setComments((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
       }
     );
@@ -315,7 +342,7 @@ export const ProjectDetailScreen = () => {
   };
 
   const handleDeleteProjectFile = (fileId: number, fileName: string) => {
-    if (!canManageProject) return;
+    if (!canWrite) return;
     Alert.alert('Hapus Berkas', `Hapus "${fileName}" dari ${projectLabels.lower} ini?`, [
       { text: 'Batal', style: 'cancel' },
       {
@@ -334,7 +361,7 @@ export const ProjectDetailScreen = () => {
   };
 
   const handleDeleteProjectComment = (commentId: number) => {
-    if (!canManageProject) return;
+    if (!canWrite) return;
     Alert.alert('Hapus Komentar', 'Hapus komentar ini?', [
       { text: 'Batal', style: 'cancel' },
       {
@@ -350,6 +377,54 @@ export const ProjectDetailScreen = () => {
         },
       },
     ]);
+  };
+
+  const handleDeleteChatMessage = (messageId: number) => {
+    if (!canWrite) return;
+    Alert.alert('Hapus Pesan', 'Hapus pesan chat ini?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteProjectChat(projectId, messageId);
+            setChatMessages((prev) => prev.filter((m) => m.id !== messageId));
+          } catch (err: any) {
+            Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menghapus pesan.'));
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleSaveEditItem = async () => {
+    if (!canManageProject || !editingItem || !editingItem.text.trim()) return;
+    setIsSavingEdit(true);
+    try {
+      const cleanText = editingItem.text.trim();
+      if (editingItem.kind === 'chat') {
+        await api.editProjectChat(projectId, editingItem.id, cleanText);
+        setChatMessages((prev) =>
+          prev.map((m) => (m.id === editingItem.id ? { ...m, message: cleanText } : m))
+        );
+      } else if (editingItem.kind === 'comment') {
+        await api.editProjectComment(projectId, editingItem.id, cleanText);
+        setComments((prev) =>
+          prev.map((c) => (c.id === editingItem.id ? { ...c, description: cleanText } : c))
+        );
+      } else if (editingItem.kind === 'file') {
+        await api.editProjectFile(projectId, editingItem.id, cleanText);
+        setProjectFiles((prev) =>
+          prev.map((f) => (f.id === editingItem.id ? { ...f, description: cleanText } : f))
+        );
+      }
+      setEditingItem(null);
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menyimpan perubahan.'));
+    } finally {
+      setIsSavingEdit(false);
+    }
   };
 
   const resolveMediaUrl = (url?: string | null) => {
@@ -609,9 +684,27 @@ export const ProjectDetailScreen = () => {
                         : { alignSelf: 'flex-start', backgroundColor: '#ffffff', borderColor: '#e2e8f0' },
                     ]}
                   >
-                    <Text style={[styles.chatSender, { color: primaryColor }]}>
-                      {isMe ? 'Anda' : m.sender_name}
-                    </Text>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                      <Text style={[styles.chatSender, { color: primaryColor }]}>
+                        {isMe ? 'Anda' : m.sender_name}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        {canManageProject && (
+                          <TouchableOpacity
+                            onPress={() =>
+                              setEditingItem({ kind: 'chat', id: m.id, text: m.message || '' })
+                            }
+                          >
+                            <Ionicons name="pencil-outline" size={13} color={primaryColor} />
+                          </TouchableOpacity>
+                        )}
+                        {(canManageProject || (canWrite && isMe)) && (
+                          <TouchableOpacity onPress={() => handleDeleteChatMessage(m.id)}>
+                            <Ionicons name="trash-outline" size={13} color="#ef4444" />
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
                     <Text style={styles.chatMsgText}>{m.message}</Text>
                     {Array.isArray(m.attachments) &&
                       m.attachments.map((att: any, idx: number) =>
@@ -735,6 +828,15 @@ export const ProjectDetailScreen = () => {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <Text style={styles.noteMeta}>{formatDate(c.created_at)}</Text>
                       {canManageProject && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            setEditingItem({ kind: 'comment', id: c.id, text: c.description || '' })
+                          }
+                        >
+                          <Ionicons name="pencil-outline" size={15} color={primaryColor} />
+                        </TouchableOpacity>
+                      )}
+                      {(canManageProject || (canWrite && Number(c.created_by) === Number(user?.id))) && (
                         <TouchableOpacity onPress={() => handleDeleteProjectComment(c.id)}>
                           <Ionicons name="trash-outline" size={16} color="#ef4444" />
                         </TouchableOpacity>
@@ -833,14 +935,30 @@ export const ProjectDetailScreen = () => {
                         {f.file_size_formatted} • Oleh {f.uploaded_by_name} • {formatDate(f.created_at)}
                       </Text>
                     </View>
-                    {canManageProject && (
-                      <TouchableOpacity
-                        onPress={() => handleDeleteProjectFile(f.id, f.original_name)}
-                        style={{ padding: 6 }}
-                      >
-                        <Ionicons name="trash-outline" size={18} color="#ef4444" />
-                      </TouchableOpacity>
-                    )}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      {canManageProject && (
+                        <TouchableOpacity
+                          onPress={() =>
+                            setEditingItem({
+                              kind: 'file',
+                              id: f.id,
+                              text: f.description || f.original_name || '',
+                            })
+                          }
+                          style={{ padding: 6 }}
+                        >
+                          <Ionicons name="pencil-outline" size={16} color={primaryColor} />
+                        </TouchableOpacity>
+                      )}
+                      {(canManageProject || (canWrite && Number(f.uploaded_by) === Number(user?.id))) && (
+                        <TouchableOpacity
+                          onPress={() => handleDeleteProjectFile(f.id, f.original_name)}
+                          style={{ padding: 6 }}
+                        >
+                          <Ionicons name="trash-outline" size={18} color="#ef4444" />
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
                   {f.is_image && f.preview_url ? (
                     <Image
@@ -975,6 +1093,59 @@ export const ProjectDetailScreen = () => {
         </View>
       )}
       </KeyboardAvoidingView>
+
+      {/* Edit Modal for PIC & Admin (Chat, Komentar, Keterangan Berkas) */}
+      <Modal
+        visible={Boolean(editingItem)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingItem(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <View style={{ backgroundColor: '#ffffff', borderRadius: 16, padding: 18 }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a', marginBottom: 12 }}>
+              {editingItem?.kind === 'chat'
+                ? 'Edit Pesan Chat'
+                : editingItem?.kind === 'comment'
+                ? 'Edit Komentar'
+                : 'Edit Keterangan Berkas'}
+            </Text>
+            <TextInput
+              style={[styles.composerInput, { minHeight: 72, textAlignVertical: 'top', marginBottom: 14 }]}
+              value={editingItem?.text || ''}
+              onChangeText={(txt) =>
+                setEditingItem((prev) => (prev ? { ...prev, text: txt } : null))
+              }
+              multiline
+              autoFocus
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: '#f1f5f9' }}
+                onPress={() => setEditingItem(null)}
+              >
+                <Text style={{ fontWeight: '700', color: '#475569' }}>Batal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: primaryColor }}
+                onPress={handleSaveEditItem}
+                disabled={isSavingEdit}
+              >
+                <Text style={{ fontWeight: '700', color: '#ffffff' }}>
+                  {isSavingEdit ? 'Menyimpan...' : 'Simpan'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };

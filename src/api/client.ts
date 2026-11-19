@@ -162,6 +162,8 @@ export const api = {
           timeout: 60000,
         })
       : apiClient.post(`/projects/${id}/comments`, { description }),
+  editProjectComment: (projectId: number, commentId: number, description: string) =>
+    apiClient.put(`/projects/${projectId}/comments/${commentId}`, { description }),
   getProjectFiles: (id: number) => apiClient.get(`/projects/${id}/files`),
   uploadProjectFile: (id: number, formData: FormData) =>
     apiClient.post(`/projects/${id}/files`, formData, {
@@ -169,6 +171,8 @@ export const api = {
       transformRequest: (d) => d,
       timeout: 60000,
     }),
+  editProjectFile: (projectId: number, fileId: number, description: string) =>
+    apiClient.put(`/projects/${projectId}/files/${fileId}`, { description }),
   deleteProjectFile: (projectId: number, fileId: number) =>
     apiClient.delete(`/projects/${projectId}/files/${fileId}`),
   deleteProjectComment: (projectId: number, commentId: number) =>
@@ -182,6 +186,10 @@ export const api = {
           timeout: 60000,
         })
       : apiClient.post(`/projects/${id}/chat`, { message }),
+  editProjectChat: (projectId: number, messageId: number, message: string) =>
+    apiClient.put(`/projects/${projectId}/chat/${messageId}`, { message }),
+  deleteProjectChat: (projectId: number, messageId: number) =>
+    apiClient.delete(`/projects/${projectId}/chat/${messageId}`),
 
   // Tasks, Checklists & Comments
   getTaskStatuses: () => apiClient.get('/tasks/statuses'),
@@ -194,6 +202,9 @@ export const api = {
     activeOnly?: boolean;
   }) => apiClient.get('/tasks', { params }),
   getTaskById: (id: number) => apiClient.get(`/tasks/${id}`),
+  updateTask: (id: number, data: { title?: string; description?: string; deadline?: string | null }) =>
+    apiClient.put(`/tasks/${id}`, data),
+  deleteTask: (id: number) => apiClient.delete(`/tasks/${id}`),
   updateTaskStatus: (id: number, statusId: number) => apiClient.patch(`/tasks/${id}/status`, { statusId }),
   addTaskChecklist: (id: number, title: string) => apiClient.post(`/tasks/${id}/checklists`, { title }),
   toggleTaskChecklist: (checklistId: number) => apiClient.patch(`/tasks/checklists/${checklistId}/toggle`),
@@ -209,6 +220,10 @@ export const api = {
           timeout: 60000,
         })
       : apiClient.post(`/tasks/${id}/comments`, { description }),
+  editTaskComment: (taskId: number, commentId: number, description: string) =>
+    apiClient.put(`/tasks/${taskId}/comments/${commentId}`, { description }),
+  deleteTaskComment: (taskId: number, commentId: number) =>
+    apiClient.delete(`/tasks/${taskId}/comments/${commentId}`),
 
   // Notifications
   getNotifications: (params?: { page?: number; limit?: number }) => apiClient.get('/notifications', { params }),

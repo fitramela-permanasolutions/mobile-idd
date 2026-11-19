@@ -12,6 +12,7 @@ import {
   Image,
   Linking,
   Platform,
+  Modal,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
@@ -22,7 +23,7 @@ import { Badge } from '../../components/Badge';
 import { api, getCurrentBaseUrl } from '../../api/client';
 import { Task, TaskStatus, ChecklistItem } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
-import { useRoute } from '@react-navigation/native';
+import { useRoute, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { usePlatformStore } from '../../store/usePlatformStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -32,6 +33,7 @@ import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 
 export const TaskDetailScreen = () => {
   const route = useRoute<any>();
+  const navigation = useNavigation<any>();
   const { taskId } = route.params;
   const insets = useSafeAreaInsets();
   const { settings } = usePlatformStore();
@@ -49,6 +51,16 @@ export const TaskDetailScreen = () => {
   const [newChecklistTitle, setNewChecklistTitle] = useState('');
   const [editingChecklistId, setEditingChecklistId] = useState<number | null>(null);
   const [editingChecklistTitle, setEditingChecklistTitle] = useState('');
+
+  // PIC / Admin Edit Task modal states
+  const [showEditTaskModal, setShowEditTaskModal] = useState(false);
+  const [editTaskTitle, setEditTaskTitle] = useState('');
+  const [editTaskDesc, setEditTaskDesc] = useState('');
+  const [isSavingTask, setIsSavingTask] = useState(false);
+
+  // PIC / Admin Edit Comment states
+  const [editingCommentId, setEditingCommentId] = useState<number | null>(null);
+  const [editingCommentText, setEditingCommentText] = useState('');
 
   const [newCommentText, setNewCommentText] = useState('');
   const [commentAttachment, setCommentAttachment] = useState<{
@@ -267,6 +279,81 @@ export const TaskDetailScreen = () => {
     return url.startsWith('http') ? url : `${serverRoot}${url}`;
   };
 
+  const handleOpenEditTask = () => {
+    if (!canManageChecklist || !task) return;
+    setEditTaskTitle(task.title || '');
+    setEditTaskDesc((task.description || '').replace(/<[^>]*>?/gm, ''));
+    setShowEditTaskModal(true);
+  };
+
+  const handleSaveEditTask = async () => {
+    if (!canManageChecklist || !editTaskTitle.trim()) return;
+    setIsSavingTask(true);
+    try {
+      const res: any = await api.updateTask(taskId, {
+        title: editTaskTitle.trim(),
+        description: editTaskDesc.trim(),
+      });
+      if (res?.data) setTask(res.data);
+      setShowEditTaskModal(false);
+      Alert.alert('Sukses', 'Task berhasil diperbarui.');
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal memperbarui task.'));
+    } finally {
+      setIsSavingTask(false);
+    }
+  };
+
+  const handleDeleteTask = () => {
+    if (!canManageChecklist) return;
+    Alert.alert('Hapus Task', 'Apakah Anda yakin ingin menghapus task ini?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteTask(taskId);
+            Alert.alert('Berhasil', 'Task telah dihapus.');
+            navigation.goBack();
+          } catch (err: any) {
+            Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menghapus task.'));
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleSaveEditComment = async () => {
+    if (!canManageChecklist || !editingCommentId || !editingCommentText.trim()) return;
+    try {
+      await api.editTaskComment(taskId, editingCommentId, editingCommentText.trim());
+      setEditingCommentId(null);
+      setEditingCommentText('');
+      await fetchTask();
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal mengedit komentar.'));
+    }
+  };
+
+  const handleDeleteComment = (commentId: number) => {
+    Alert.alert('Hapus Komentar', 'Hapus komentar ini?', [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteTaskComment(taskId, commentId);
+            await fetchTask();
+          } catch (err: any) {
+            Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menghapus komentar.'));
+          }
+        },
+      },
+    ]);
+  };
+
   if (isLoading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
@@ -300,13 +387,25 @@ export const TaskDetailScreen = () => {
         <Card style={styles.card}>
           <View style={styles.headerRow}>
             <Badge label={task?.status_title || 'To Do'} color={task?.status_color || primaryColor} />
-            {task?.milestone_title ? (
-              <Text style={[styles.milestoneTag, { color: primaryColor }]}>
-                🎯 {task.milestone_title}
-              </Text>
-            ) : (
-              <Text style={styles.projectText}>{task?.project_title}</Text>
-            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {task?.milestone_title ? (
+                <Text style={[styles.milestoneTag, { color: primaryColor }]}>
+                  🎯 {task.milestone_title}
+                </Text>
+              ) : (
+                <Text style={styles.projectText}>{task?.project_title}</Text>
+              )}
+              {canManageChecklist && (
+                <>
+                  <TouchableOpacity onPress={handleOpenEditTask} style={styles.smallIconBtn}>
+                    <Ionicons name="pencil-outline" size={16} color={primaryColor} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={handleDeleteTask} style={styles.smallIconBtn}>
+                    <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
           </View>
 
           <Text style={styles.title}>{task?.title}</Text>
@@ -492,17 +591,61 @@ export const TaskDetailScreen = () => {
           {comments.length === 0 ? (
             <Text style={styles.emptySmallText}>Belum ada komentar pada tugas ini.</Text>
           ) : (
-            comments.map((c: any) => (
+            comments.map((c: any) => {
+              const isOwnComment = Number(c.created_by) === Number(user?.id);
+              const canDeleteThis = canManageChecklist || (canWrite && isOwnComment);
+              const isEditingThis = editingCommentId === c.id;
+              return (
               <View key={c.id} style={styles.commentItem}>
                 <View style={styles.commentHeader}>
                   <Text style={[styles.commentAuthor, { color: primaryColor }]}>
                     {c.author_name}
                   </Text>
-                  <Text style={styles.commentDate}>{formatDate(c.created_at)}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.commentDate}>{formatDate(c.created_at)}</Text>
+                    {canManageChecklist && !isEditingThis && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setEditingCommentId(c.id);
+                          setEditingCommentText(c.description.replace(/<[^>]*>?/gm, ''));
+                        }}
+                      >
+                        <Ionicons name="pencil-outline" size={14} color={primaryColor} />
+                      </TouchableOpacity>
+                    )}
+                    {canDeleteThis && !isEditingThis && (
+                      <TouchableOpacity onPress={() => handleDeleteComment(c.id)}>
+                        <Ionicons name="trash-outline" size={14} color="#ef4444" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
-                <Text style={styles.commentBody}>
-                  {c.description.replace(/<[^>]*>?/gm, '')}
-                </Text>
+                {isEditingThis ? (
+                  <View style={[styles.addInlineRow, { marginTop: 6 }]}>
+                    <TextInput
+                      style={styles.inlineInput}
+                      value={editingCommentText}
+                      onChangeText={setEditingCommentText}
+                      autoFocus
+                    />
+                    <TouchableOpacity onPress={handleSaveEditComment} style={styles.smallIconBtn}>
+                      <Ionicons name="checkmark" size={18} color="#10b981" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setEditingCommentId(null);
+                        setEditingCommentText('');
+                      }}
+                      style={styles.smallIconBtn}
+                    >
+                      <Ionicons name="close" size={18} color="#64748b" />
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <Text style={styles.commentBody}>
+                    {c.description.replace(/<[^>]*>?/gm, '')}
+                  </Text>
+                )}
                 {Array.isArray(c.attachments) &&
                   c.attachments.map((att: any, idx: number) =>
                     att.is_image ? (
@@ -530,7 +673,8 @@ export const TaskDetailScreen = () => {
                     )
                   )}
               </View>
-            ))
+              );
+            })
           )}
 
           {canWrite ? (
@@ -592,6 +736,59 @@ export const TaskDetailScreen = () => {
         </Card>
       </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Edit Task Modal (PIC & Admin Only) */}
+      <Modal
+        visible={showEditTaskModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowEditTaskModal(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <View style={{ backgroundColor: '#ffffff', borderRadius: 16, padding: 18 }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a', marginBottom: 12 }}>
+              Edit Tugas
+            </Text>
+            <TextInput
+              style={[styles.inlineInput, { marginBottom: 10 }]}
+              placeholder="Judul tugas"
+              value={editTaskTitle}
+              onChangeText={setEditTaskTitle}
+            />
+            <TextInput
+              style={[styles.inlineInput, { minHeight: 80, textAlignVertical: 'top', marginBottom: 14 }]}
+              placeholder="Deskripsi tugas"
+              value={editTaskDesc}
+              onChangeText={setEditTaskDesc}
+              multiline
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: '#f1f5f9' }}
+                onPress={() => setShowEditTaskModal(false)}
+              >
+                <Text style={{ fontWeight: '700', color: '#475569' }}>Batal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: primaryColor }}
+                onPress={handleSaveEditTask}
+                disabled={isSavingTask}
+              >
+                <Text style={{ fontWeight: '700', color: '#ffffff' }}>
+                  {isSavingTask ? 'Menyimpan...' : 'Simpan'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
