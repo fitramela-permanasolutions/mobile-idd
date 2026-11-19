@@ -42,6 +42,7 @@ export interface PlatformSettings {
   show_todo: boolean;
   show_kanban: boolean;
   show_attendance: boolean;
+  enable_google_login: boolean;
   google_oauth_client_id: string;
   footer_copyright_text: string;
   default_theme_color: string;
@@ -106,6 +107,7 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   show_todo: true,
   show_kanban: true,
   show_attendance: true,
+  enable_google_login: true,
   google_oauth_client_id: '',
   footer_copyright_text: 'Medianusa Permana',
   default_theme_color: 'F2F2F2',

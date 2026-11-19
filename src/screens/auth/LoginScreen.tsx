@@ -270,23 +270,27 @@ export const LoginScreen = () => {
               style={{ backgroundColor: primaryColor }}
             />
 
-            <View style={styles.orDividerRow}>
-              <View style={styles.orDividerLine} />
-              <Text style={styles.orDividerText}>atau</Text>
-              <View style={styles.orDividerLine} />
-            </View>
+            {settings.enable_google_login !== false && (
+              <>
+                <View style={styles.orDividerRow}>
+                  <View style={styles.orDividerLine} />
+                  <Text style={styles.orDividerText}>atau</Text>
+                  <View style={styles.orDividerLine} />
+                </View>
 
-            <TouchableOpacity
-              style={styles.googleSignInBtn}
-              onPress={handleGoogleSignIn}
-              disabled={isLoading || isGoogleLoading}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="logo-google" size={18} color="#ea4335" style={{ marginRight: 10 }} />
-              <Text style={styles.googleSignInText}>
-                {isGoogleLoading ? 'Menghubungkan Google...' : 'Masuk dengan Google'}
-              </Text>
-            </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.googleSignInBtn}
+                  onPress={handleGoogleSignIn}
+                  disabled={isLoading || isGoogleLoading}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="logo-google" size={18} color="#ea4335" style={{ marginRight: 10 }} />
+                  <Text style={styles.googleSignInText}>
+                    {isGoogleLoading ? 'Menghubungkan Google...' : 'Masuk dengan Google'}
+                  </Text>
+                </TouchableOpacity>
+              </>
+            )}
 
             {/* Toggleable Server API Configuration (Only shown when EXPO_PUBLIC_DEBUG=1) */}
             {isDebugMode() && (

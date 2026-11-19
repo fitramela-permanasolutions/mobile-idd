@@ -1096,6 +1096,23 @@ export const SettingsScreen = () => {
                   thumbColor={settings.show_attendance !== false ? primaryColor : '#f8fafc'}
                 />
               </View>
+              <View style={styles.modularRow}>
+                <Text style={styles.modularLabel}>Tampilkan Login dengan Google (enable_google_login)</Text>
+                <Switch
+                  value={settings.enable_google_login !== false}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { enable_google_login: val },
+                      'Login dengan Google',
+                      val
+                        ? 'Tombol Login dengan Google ditampilkan di halaman Login.'
+                        : 'Tombol Login dengan Google disembunyikan dari halaman Login.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.enable_google_login !== false ? primaryColor : '#f8fafc'}
+                />
+              </View>
             </Card>
 
             {/* 9. Kredensial Pusher Realtime & Google Sign-In */}
