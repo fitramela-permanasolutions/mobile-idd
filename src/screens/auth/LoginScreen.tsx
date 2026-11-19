@@ -12,7 +12,11 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as AuthSession from 'expo-auth-session';
+import * as WebBrowser from 'expo-web-browser';
 import { Input } from '../../components/Input';
+
+WebBrowser.maybeCompleteAuthSession();
 import { Button } from '../../components/Button';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePlatformStore } from '../../store/usePlatformStore';
@@ -29,7 +33,8 @@ import { Ionicons } from '@expo/vector-icons';
 export const LoginScreen = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const { login, isLoading, error, clearError } = useAuthStore();
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const { login, googleLogin, isLoading, error, setError, clearError } = useAuthStore();
   const { settings, fetchPlatformSettings } = usePlatformStore();
 
   const primaryColor = settings.primary_color || '#00628d';
@@ -103,8 +108,66 @@ export const LoginScreen = () => {
   }, [settings.site_logo_url]);
 
   const handleLogin = async () => {
-    if (!email || !password) return;
-    await login(email.trim(), password);
+    clearError();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Alamat email tidak boleh kosong.');
+      return;
+    }
+    if (!trimmedEmail.includes('@') || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Format email tidak valid, wajib menyertakan tanda @.');
+      return;
+    }
+    if (!password || !password.trim()) {
+      setError('Kata sandi tidak boleh kosong.');
+      return;
+    }
+    await login(trimmedEmail, password);
+  };
+
+  const handleGoogleSignIn = async () => {
+    clearError();
+    const clientId =
+      settings.google_oauth_client_id ||
+      process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ||
+      '';
+    if (!clientId) {
+      setError(
+        'Login dengan Google belum dikonfigurasi oleh Admin (Google OAuth Client ID kosong).'
+      );
+      return;
+    }
+
+    setIsGoogleLoading(true);
+    try {
+      const redirectUri = AuthSession.makeRedirectUri({ scheme: 'primeteam' });
+      const authUrl =
+        `https://accounts.google.com/o/oauth2/v2/auth` +
+        `?client_id=${encodeURIComponent(clientId)}` +
+        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+        `&response_type=token` +
+        `&scope=${encodeURIComponent('openid email profile')}` +
+        `&prompt=select_account`;
+
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
+      if (result.type === 'success' && result.url) {
+        const hashPart = result.url.split('#')[1] || result.url.split('?')[1] || '';
+        const params = new URLSearchParams(hashPart);
+        const accessToken = params.get('access_token') || undefined;
+        const idToken = params.get('id_token') || undefined;
+        if (accessToken || idToken) {
+          await googleLogin({ accessToken, idToken });
+        } else {
+          setError('Autentikasi Google tidak mengembalikan token. Silakan coba lagi.');
+        }
+      }
+    } catch (err: any) {
+      setError(
+        getFriendlyErrorMessage(err, 'Gagal membuka halaman Login Google. Silakan coba lagi.')
+      );
+    } finally {
+      setIsGoogleLoading(false);
+    }
   };
 
   const content = (
@@ -198,6 +261,24 @@ export const LoginScreen = () => {
               size="large"
               style={{ backgroundColor: primaryColor }}
             />
+
+            <View style={styles.orDividerRow}>
+              <View style={styles.orDividerLine} />
+              <Text style={styles.orDividerText}>atau</Text>
+              <View style={styles.orDividerLine} />
+            </View>
+
+            <TouchableOpacity
+              style={styles.googleSignInBtn}
+              onPress={handleGoogleSignIn}
+              disabled={isLoading || isGoogleLoading}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="logo-google" size={18} color="#ea4335" style={{ marginRight: 10 }} />
+              <Text style={styles.googleSignInText}>
+                {isGoogleLoading ? 'Menghubungkan Google...' : 'Masuk dengan Google'}
+              </Text>
+            </TouchableOpacity>
 
             {/* Toggleable Server API Configuration (Only shown when EXPO_PUBLIC_DEBUG=1) */}
             {isDebugMode() && (
@@ -540,5 +621,37 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     alignItems: 'center',
+  },
+  orDividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 14,
+  },
+  orDividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#e2e8f0',
+  },
+  orDividerText: {
+    marginHorizontal: 10,
+    fontSize: 12,
+    color: '#64748b',
+    fontWeight: '600',
+  },
+  googleSignInBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+  },
+  googleSignInText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1e293b',
   },
 });

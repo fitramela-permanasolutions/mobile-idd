@@ -11,8 +11,11 @@ import {
   KeyboardAvoidingView,
   Platform,
   Linking,
+  Modal,
+  ActivityIndicator,
+  StatusBar as RNStatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 import * as ImagePicker from 'expo-image-picker';
 import { Header } from '../../components/Header';
@@ -42,6 +45,7 @@ export const SettingsScreen = () => {
 
   const isAdmin = isAdminOrSuperAdmin(user);
   const roleLabel = getUserRoleLabel(user);
+  const insets = useSafeAreaInsets();
   const primaryColor = settings.primary_color || '#00628d';
 
   // Admin technical settings states
@@ -63,9 +67,49 @@ export const SettingsScreen = () => {
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBg, setIsUploadingBg] = useState(false);
 
+  // New Admin Security, Session, Cloudflare, Modular & Pusher states
+  const [cfProxySecret, setCfProxySecret] = useState('');
+  const [cfTurnstileSiteKey, setCfTurnstileSiteKey] = useState(
+    settings.cloudflare_turnstile_site_key || ''
+  );
+  const [isSavingCf, setIsSavingCf] = useState(false);
+
+  const [sessionTimeoutHours, setSessionTimeoutHours] = useState(
+    String(settings.mobile_session_timeout_hours || 168)
+  );
+  const [maxUploadMb, setMaxUploadMb] = useState(String(settings.max_upload_size || 25));
+  const [isSavingSessionAndUpload, setIsSavingSessionAndUpload] = useState(false);
+
+  const [pusherAppId, setPusherAppId] = useState('');
+  const [pusherKey, setPusherKey] = useState(settings.pusher_key || '');
+  const [pusherSecret, setPusherSecret] = useState('');
+  const [pusherCluster, setPusherCluster] = useState(settings.pusher_cluster || 'ap1');
+  const [googleClientId, setGoogleClientId] = useState(settings.google_oauth_client_id || '');
+  const [isSavingPusher, setIsSavingPusher] = useState(false);
+
+  // Active Device Sessions Modal (Admin)
+  const [showSessionsModal, setShowSessionsModal] = useState(false);
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+  const [revokingId, setRevokingId] = useState<number | null>(null);
+
   useEffect(() => {
     if (isAdmin) {
       getCurrentBaseUrl().then((url) => setApiUrl(url));
+      api
+        .getAdminSecrets()
+        .then((res: any) => {
+          if (res?.data) {
+            setCfProxySecret(res.data.cloudflare_proxy_secret || '');
+            setCfTurnstileSiteKey(res.data.cloudflare_turnstile_site_key || '');
+            setPusherAppId(res.data.pusher_app_id || '');
+            setPusherKey(res.data.pusher_key || '');
+            setPusherSecret(res.data.pusher_secret || '');
+            setPusherCluster(res.data.pusher_cluster || 'ap1');
+            setGoogleClientId(res.data.google_oauth_client_id || '');
+          }
+        })
+        .catch(() => {});
     }
   }, [isAdmin]);
 
@@ -74,12 +118,132 @@ export const SettingsScreen = () => {
     setWebAppUrl(settings.web_app_url || 'https://indodefence.net');
     setAppTitleInput(settings.app_title || '');
     setFooterTextInput(settings.footer_copyright_text || '');
+    setSessionTimeoutHours(String(settings.mobile_session_timeout_hours || 168));
+    setMaxUploadMb(String(settings.max_upload_size || 25));
   }, [
     settings.upload_doc_path,
     settings.web_app_url,
     settings.app_title,
     settings.footer_copyright_text,
+    settings.mobile_session_timeout_hours,
+    settings.max_upload_size,
   ]);
+
+  const handleQuickSettingToggle = async (
+    payload: Record<string, any>,
+    successTitle: string,
+    successMsg: string
+  ) => {
+    try {
+      const res: any = await api.updatePlatformSettings(payload);
+      if (res?.data) {
+        await setPlatformSettings(res.data);
+      } else {
+        await setPlatformSettings(payload);
+      }
+      Alert.alert(successTitle, successMsg);
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Tidak dapat menyimpan pengaturan.'));
+    }
+  };
+
+  const handleSaveCloudflareConfig = async () => {
+    setIsSavingCf(true);
+    try {
+      const res: any = await api.updatePlatformSettings({
+        cloudflare_proxy_secret: cfProxySecret.trim(),
+        cloudflare_turnstile_site_key: cfTurnstileSiteKey.trim(),
+      });
+      if (res?.data) await setPlatformSettings(res.data);
+      Alert.alert('Sukses', 'Konfigurasi Proteksi Cloudflare berhasil disimpan.');
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menyimpan konfigurasi Cloudflare.'));
+    } finally {
+      setIsSavingCf(false);
+    }
+  };
+
+  const handleSaveSessionAndUpload = async () => {
+    const hours = Math.max(1, parseInt(sessionTimeoutHours, 10) || 168);
+    const mb = Math.max(1, parseInt(maxUploadMb, 10) || 25);
+    setIsSavingSessionAndUpload(true);
+    try {
+      const res: any = await api.updatePlatformSettings({
+        mobile_session_timeout_hours: hours,
+        max_upload_size: mb,
+      });
+      if (res?.data) await setPlatformSettings(res.data);
+      Alert.alert(
+        'Sukses',
+        `Durasi session mobile diatur ke ${hours} jam dan batas upload maksimal ${mb} MB.`
+      );
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menyimpan pengaturan.'));
+    } finally {
+      setIsSavingSessionAndUpload(false);
+    }
+  };
+
+  const handleSavePusherAndGoogle = async () => {
+    setIsSavingPusher(true);
+    try {
+      const res: any = await api.updatePlatformSettings({
+        pusher_app_id: pusherAppId.trim(),
+        pusher_key: pusherKey.trim(),
+        pusher_secret: pusherSecret.trim(),
+        pusher_cluster: pusherCluster.trim() || 'ap1',
+        google_oauth_client_id: googleClientId.trim(),
+      });
+      if (res?.data) await setPlatformSettings(res.data);
+      Alert.alert('Sukses', 'Kredensial Pusher & Google Sign-In berhasil disimpan.');
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal menyimpan kredensial.'));
+    } finally {
+      setIsSavingPusher(false);
+    }
+  };
+
+  const loadActiveSessions = async () => {
+    setIsLoadingSessions(true);
+    try {
+      const res: any = await api.getSessions();
+      if (res?.data) setSessions(res.data);
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Tidak dapat memuat daftar sesi aktif.'));
+    } finally {
+      setIsLoadingSessions(false);
+    }
+  };
+
+  const handleOpenSessionsModal = () => {
+    setShowSessionsModal(true);
+    loadActiveSessions();
+  };
+
+  const handleRevokeSession = (sessionItem: any) => {
+    Alert.alert(
+      'Putus Sesi Perangkat',
+      `Paksa logout ${sessionItem.user_name} pada perangkat ${sessionItem.device_brand} ${sessionItem.device_model} (${sessionItem.ip_address})?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Force Logout',
+          style: 'destructive',
+          onPress: async () => {
+            setRevokingId(sessionItem.id);
+            try {
+              await api.revokeSession(sessionItem.id);
+              setSessions((prev) => prev.filter((s) => s.id !== sessionItem.id));
+            } catch (err: any) {
+              Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal memutus sesi perangkat.'));
+            } finally {
+              setRevokingId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const handleTestApiConnection = async () => {
     if (!apiUrl.trim()) return;
@@ -657,7 +821,7 @@ export const SettingsScreen = () => {
               </View>
             </Card>
 
-            {/* 5. Keamanan & Anti-Screenshot (prevent_screenshot) */}
+            {/* 5. Keamanan: Anti-Screenshot, Anti-Root & Visibilitas Web Portal */}
             <Card style={styles.brandingCard}>
               <View style={styles.pathHeaderRow}>
                 <Ionicons name="shield-checkmark-outline" size={20} color={primaryColor} />
@@ -676,6 +840,324 @@ export const SettingsScreen = () => {
                   thumbColor={settings.prevent_screenshot ? primaryColor : '#f8fafc'}
                 />
               </View>
+
+              <View style={[styles.divider, { marginVertical: 12, marginHorizontal: 0 }]} />
+
+              <View style={styles.pathHeaderRow}>
+                <Ionicons name="phone-portrait-outline" size={20} color="#dc2626" />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.subSectionTitle}>Blokir Perangkat Root / Jailbreak</Text>
+                  <Text style={styles.mediaItemDesc}>
+                    Jika aktif, perangkat yang terdeteksi di-root/jailbreak diblokir saat membuka aplikasi.
+                  </Text>
+                </View>
+                <Switch
+                  value={settings.allow_rooted_device === false}
+                  onValueChange={(block) =>
+                    handleQuickSettingToggle(
+                      { allow_rooted_device: !block },
+                      'Keamanan Perangkat',
+                      block
+                        ? 'Perangkat Root/Jailbreak sekarang DIBLOKIR.'
+                        : 'Pemblokiran perangkat Root/Jailbreak dinonaktifkan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: '#fca5a5' }}
+                  thumbColor={settings.allow_rooted_device === false ? '#dc2626' : '#f8fafc'}
+                />
+              </View>
+
+              <View style={[styles.divider, { marginVertical: 12, marginHorizontal: 0 }]} />
+
+              <View style={styles.pathHeaderRow}>
+                <Ionicons name="globe-outline" size={20} color={primaryColor} />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.subSectionTitle}>Tampilkan URL Web Portal</Text>
+                  <Text style={styles.mediaItemDesc}>
+                    Atur apakah tombol akses menuju web portal utama ditampilkan pada aplikasi mobile.
+                  </Text>
+                </View>
+                <Switch
+                  value={settings.show_web_portal_url !== false}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { show_web_portal_url: val },
+                      'Visibilitas Web Portal',
+                      val ? 'Tautan Web Portal ditampilkan.' : 'Tautan Web Portal disembunyikan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.show_web_portal_url !== false ? primaryColor : '#f8fafc'}
+                />
+              </View>
+            </Card>
+
+            {/* 6. Proteksi Cloudflare (Eksklusif Admin) */}
+            <Card style={styles.brandingCard}>
+              <View style={styles.pathHeaderRow}>
+                <Ionicons name="cloud-done-outline" size={20} color="#f59e0b" />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.subSectionTitle}>Proteksi Cloudflare (Anti-Bypass IP)</Text>
+                  <Text style={styles.mediaItemDesc}>
+                    Memblokir akses langsung ke IP server jika tidak melalui proxy Cloudflare (CF-Connecting-IP & CF-Ray).
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(settings.cloudflare_enabled)}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { cloudflare_enabled: val },
+                      'Proteksi Cloudflare',
+                      val
+                        ? 'Proteksi Cloudflare AKTIF. Akses langsung ke IP server diblokir.'
+                        : 'Proteksi Cloudflare dinonaktifkan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: '#fde68a' }}
+                  thumbColor={settings.cloudflare_enabled ? '#d97706' : '#f8fafc'}
+                />
+              </View>
+              <Input
+                label="Kunci Secret Proxy Cloudflare (Opsional: X-CF-Proxy-Secret)"
+                value={cfProxySecret}
+                onChangeText={setCfProxySecret}
+                placeholder="Kosongkan jika hanya validasi CF-Connecting-IP & CF-Ray"
+                autoCapitalize="none"
+              />
+              <Input
+                label="Cloudflare Turnstile Site Key (Opsional)"
+                value={cfTurnstileSiteKey}
+                onChangeText={setCfTurnstileSiteKey}
+                placeholder="0x4AAAAAAA..."
+                autoCapitalize="none"
+              />
+              <Button
+                title="Simpan Konfigurasi Cloudflare"
+                size="small"
+                isLoading={isSavingCf}
+                onPress={handleSaveCloudflareConfig}
+                style={{ backgroundColor: primaryColor, alignSelf: 'flex-start' }}
+              />
+            </Card>
+
+            {/* 7. Durasi Session Mobile, Batas Upload & Manajemen Perangkat Aktif */}
+            <Card style={styles.brandingCard}>
+              <View style={styles.pathHeaderRow}>
+                <Ionicons name="hardware-chip-outline" size={20} color={primaryColor} />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.subSectionTitle}>
+                    Session Mobile, Batas Upload & Device Manager
+                  </Text>
+                  <Text style={styles.mediaItemDesc}>
+                    Atur durasi sesi login (jam), batas maksimal ukuran file upload (MB), dan kelola perangkat yang sedang login.
+                  </Text>
+                </View>
+              </View>
+              <Input
+                label="Durasi Session Mobile (dalam Jam, mis. 24 = 1 Hari, 168 = 7 Hari)"
+                value={sessionTimeoutHours}
+                onChangeText={setSessionTimeoutHours}
+                keyboardType="numeric"
+                placeholder="168"
+              />
+              <Input
+                label="Maksimal Ukuran File Upload (MB)"
+                value={maxUploadMb}
+                onChangeText={setMaxUploadMb}
+                keyboardType="numeric"
+                placeholder="25"
+              />
+              <View style={styles.apiActionRow}>
+                <Button
+                  title="Simpan Session & Upload"
+                  size="small"
+                  isLoading={isSavingSessionAndUpload}
+                  onPress={handleSaveSessionAndUpload}
+                  style={{ backgroundColor: primaryColor }}
+                />
+                <Button
+                  title="Kelola Perangkat Aktif"
+                  size="small"
+                  variant="outline"
+                  onPress={handleOpenSessionsModal}
+                  icon={<Ionicons name="phone-portrait-outline" size={14} color={primaryColor} />}
+                />
+              </View>
+            </Card>
+
+            {/* 8. Penamaan Modul (Project vs Departemen) & Fitur Modular */}
+            <Card style={styles.brandingCard}>
+              <Text style={styles.subSectionTitle}>Istilah Modul & Fitur Modular Frontend</Text>
+              <Text style={[styles.mediaItemDesc, { marginBottom: 10 }]}>
+                Pilih istilah tampilan modul utama dan aktifkan/nonaktifkan fitur pada aplikasi mobile.
+              </Text>
+              <View style={styles.termRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.termBtn,
+                    settings.project_terminology !== 'department' && {
+                      backgroundColor: primaryColor,
+                      borderColor: primaryColor,
+                    },
+                  ]}
+                  onPress={() =>
+                    handleQuickSettingToggle(
+                      { project_terminology: 'project' },
+                      'Mode Istilah',
+                      'Tampilan modul diubah menjadi Project (Regular).'
+                    )
+                  }
+                >
+                  <Text
+                    style={[
+                      styles.termBtnText,
+                      settings.project_terminology !== 'department' && { color: '#ffffff' },
+                    ]}
+                  >
+                    Project (Regular)
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.termBtn,
+                    settings.project_terminology === 'department' && {
+                      backgroundColor: primaryColor,
+                      borderColor: primaryColor,
+                    },
+                  ]}
+                  onPress={() =>
+                    handleQuickSettingToggle(
+                      { project_terminology: 'department' },
+                      'Mode Istilah',
+                      'Tampilan modul diubah menjadi Departemen (Department).'
+                    )
+                  }
+                >
+                  <Text
+                    style={[
+                      styles.termBtnText,
+                      settings.project_terminology === 'department' && { color: '#ffffff' },
+                    ]}
+                  >
+                    Departemen (Department)
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={[styles.divider, { marginVertical: 10, marginHorizontal: 0 }]} />
+
+              <View style={styles.modularRow}>
+                <Text style={styles.modularLabel}>Tampilkan Modul Todo (show_todo)</Text>
+                <Switch
+                  value={settings.show_todo !== false}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { show_todo: val },
+                      'Modul Todo',
+                      val ? 'Modul Todo ditampilkan.' : 'Modul Todo disembunyikan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.show_todo !== false ? primaryColor : '#f8fafc'}
+                />
+              </View>
+              <View style={styles.modularRow}>
+                <Text style={styles.modularLabel}>Tampilkan Mode Task Kanban (show_kanban)</Text>
+                <Switch
+                  value={settings.show_kanban !== false}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { show_kanban: val },
+                      'Mode Kanban',
+                      val ? 'Mode Kanban ditampilkan.' : 'Mode Kanban disembunyikan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.show_kanban !== false ? primaryColor : '#f8fafc'}
+                />
+              </View>
+              <View style={styles.modularRow}>
+                <Text style={styles.modularLabel}>Tampilkan Sistem Absensi (show_attendance)</Text>
+                <Switch
+                  value={settings.show_attendance !== false}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { show_attendance: val },
+                      'Sistem Absensi',
+                      val ? 'Sistem Absensi ditampilkan.' : 'Sistem Absensi disembunyikan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.show_attendance !== false ? primaryColor : '#f8fafc'}
+                />
+              </View>
+            </Card>
+
+            {/* 9. Kredensial Pusher Realtime & Google Sign-In */}
+            <Card style={styles.brandingCard}>
+              <View style={styles.pathHeaderRow}>
+                <Ionicons name="radio-outline" size={20} color="#059669" />
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={styles.subSectionTitle}>Pusher Realtime & Google Sign-In</Text>
+                  <Text style={styles.mediaItemDesc}>
+                    Sinkron dengan kredensial Pusher web portal (paas) untuk notifikasi HP & chat realtime.
+                  </Text>
+                </View>
+                <Switch
+                  value={Boolean(settings.enable_push_notification)}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { enable_push_notification: val },
+                      'Pusher Realtime',
+                      val ? 'Pusher Realtime diaktifkan.' : 'Pusher Realtime dinonaktifkan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: '#6ee7b7' }}
+                  thumbColor={settings.enable_push_notification ? '#059669' : '#f8fafc'}
+                />
+              </View>
+              <Input
+                label="Pusher App ID"
+                value={pusherAppId}
+                onChangeText={setPusherAppId}
+                placeholder="2150512"
+                autoCapitalize="none"
+              />
+              <Input
+                label="Pusher Key"
+                value={pusherKey}
+                onChangeText={setPusherKey}
+                placeholder="7de7f619298e92a8bf0e"
+                autoCapitalize="none"
+              />
+              <Input
+                label="Pusher Secret"
+                value={pusherSecret}
+                onChangeText={setPusherSecret}
+                placeholder="••••••••••••"
+                isPassword
+              />
+              <Input
+                label="Pusher Cluster"
+                value={pusherCluster}
+                onChangeText={setPusherCluster}
+                placeholder="ap1"
+                autoCapitalize="none"
+              />
+              <Input
+                label="Google OAuth Client ID (untuk Login dengan Google)"
+                value={googleClientId}
+                onChangeText={setGoogleClientId}
+                placeholder="xxxx.apps.googleusercontent.com"
+                autoCapitalize="none"
+              />
+              <Button
+                title="Simpan Kredensial Pusher & Google"
+                size="small"
+                isLoading={isSavingPusher}
+                onPress={handleSavePusherAndGoogle}
+                style={{ backgroundColor: primaryColor, alignSelf: 'flex-start' }}
+              />
             </Card>
           </>
         )}
@@ -752,6 +1234,22 @@ export const SettingsScreen = () => {
             </View>
             <Text style={styles.menuValue}>{roleLabel}</Text>
           </View>
+
+          {settings.show_web_portal_url !== false && Boolean(settings.web_app_url) && (
+            <>
+              <View style={styles.divider} />
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => Linking.openURL(settings.web_app_url).catch(() => {})}
+              >
+                <View style={styles.menuLeft}>
+                  <Ionicons name="globe-outline" size={20} color={primaryColor} />
+                  <Text style={styles.menuLabel}>Buka Portal Web Utama</Text>
+                </View>
+                <Ionicons name="open-outline" size={18} color={primaryColor} />
+              </TouchableOpacity>
+            </>
+          )}
         </Card>
 
         {/* Logout Button */}
@@ -765,6 +1263,97 @@ export const SettingsScreen = () => {
         />
       </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Admin Device & Session Management Modal */}
+      <Modal
+        visible={showSessionsModal}
+        animationType="slide"
+        onRequestClose={() => setShowSessionsModal(false)}
+      >
+        <View
+          style={[
+            styles.safeArea,
+            {
+              paddingTop: Math.max(
+                insets.top,
+                Platform.OS === 'android' ? RNStatusBar.currentHeight || 24 : 0
+              ),
+              paddingBottom: Math.max(insets.bottom, 12),
+            },
+          ]}
+        >
+          <View style={styles.modalHeaderBar}>
+            <TouchableOpacity
+              style={styles.modalCloseBtn}
+              onPress={() => setShowSessionsModal(false)}
+            >
+              <Ionicons name="arrow-back" size={20} color="#0f172a" />
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.modalTitleText}>Manajemen Sesi & Perangkat Aktif</Text>
+              <Text style={styles.modalSubText}>
+                {sessions.length} perangkat aktif • Force Logout tersedia
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.modalCloseBtn} onPress={loadActiveSessions}>
+              <Ionicons name="refresh" size={18} color={primaryColor} />
+            </TouchableOpacity>
+          </View>
+
+          {isLoadingSessions ? (
+            <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+              <ActivityIndicator size="large" color={primaryColor} />
+              <Text style={{ marginTop: 10, color: '#64748b' }}>Memuat daftar sesi perangkat...</Text>
+            </View>
+          ) : (
+            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+              {sessions.length === 0 ? (
+                <Text style={{ textAlign: 'center', color: '#64748b', marginTop: 32 }}>
+                  Belum ada sesi perangkat mobile yang aktif.
+                </Text>
+              ) : (
+                sessions.map((s) => (
+                  <Card key={s.id} style={styles.sessionCard}>
+                    <View style={styles.sessionTopRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.sessionUserName}>{s.user_name}</Text>
+                        <Text style={styles.sessionUserEmail}>
+                          {s.user_email} • {s.role_title}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.forceLogoutBtn}
+                        onPress={() => handleRevokeSession(s)}
+                        disabled={revokingId === s.id}
+                      >
+                        {revokingId === s.id ? (
+                          <ActivityIndicator size="small" color="#dc2626" />
+                        ) : (
+                          <>
+                            <Ionicons name="power-outline" size={14} color="#dc2626" />
+                            <Text style={styles.forceLogoutText}>Putus</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.sessionMetaBox}>
+                      <Text style={styles.sessionMetaLine}>
+                        📱 {s.device_brand} {s.device_model} ({s.os_name} {s.os_version})
+                      </Text>
+                      <Text style={styles.sessionMetaLine}>🆔 Device ID: {s.device_id}</Text>
+                      <Text style={styles.sessionMetaLine}>🌐 IP Address: {s.ip_address}</Text>
+                      <Text style={styles.sessionMetaLine}>
+                        🕒 Aktivitas Terakhir:{' '}
+                        {s.last_active_at ? new Date(s.last_active_at).toLocaleString('id-ID') : '-'}
+                      </Text>
+                    </View>
+                  </Card>
+                ))
+              )}
+            </ScrollView>
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -1028,5 +1617,110 @@ const styles = StyleSheet.create({
     backgroundColor: '#fef2f2',
     marginTop: 8,
     marginBottom: 32,
+  },
+  termRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  termBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+    alignItems: 'center',
+  },
+  termBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  modularRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  modularLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+    flex: 1,
+    paddingRight: 10,
+  },
+  modalHeaderBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    gap: 10,
+  },
+  modalCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalTitleText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  modalSubText: {
+    fontSize: 12,
+    color: '#64748b',
+  },
+  sessionCard: {
+    padding: 14,
+    marginBottom: 12,
+  },
+  sessionTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 10,
+  },
+  sessionUserName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  sessionUserEmail: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  forceLogoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  forceLogoutText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#dc2626',
+  },
+  sessionMetaBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    padding: 10,
+    gap: 4,
+  },
+  sessionMetaLine: {
+    fontSize: 12,
+    color: '#334155',
   },
 });

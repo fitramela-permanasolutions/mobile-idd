@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useAttendanceStore } from '../../store/useAttendanceStore';
-import { usePlatformStore } from '../../store/usePlatformStore';
+import { usePlatformStore, getProjectLabels } from '../../store/usePlatformStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
 import { StatCard } from '../../components/StatCard';
 import { Card } from '../../components/Card';
@@ -34,6 +34,7 @@ export const DashboardScreen = () => {
   const { unreadCount: unreadNotifications, fetchNotifications } = useNotificationStore();
 
   const primaryColor = settings.primary_color || '#00628d';
+  const projectLabels = getProjectLabels(settings);
 
   const [refreshing, setRefreshing] = useState(false);
   const [activeProjects, setActiveProjects] = useState<Project[]>([]);
@@ -211,53 +212,55 @@ export const DashboardScreen = () => {
           </Card>
         )}
 
-        {/* Attendance Action Widget */}
-        <Card style={[styles.attendanceCard, { borderTopWidth: 4, borderTopColor: primaryColor }]}>
-          <View style={styles.attendanceHeader}>
-            <View>
-              <Text style={styles.widgetSub}>STATUS KEHADIRAN HARI INI</Text>
-              <Text style={styles.widgetTitle}>
-                {isClockedIn ? 'Sedang Bekerja (Clocked In)' : 'Belum Presensi Masuk'}
-              </Text>
-            </View>
-            <Badge
-              label={isClockedIn ? 'Aktif' : 'Offline'}
-              color={isClockedIn ? '#10b981' : '#94a3b8'}
-            />
-          </View>
-
-          {isClockedIn && activeAttendance ? (
-            <View style={styles.activeTimeBox}>
-              <Ionicons name="time-outline" size={20} color="#10b981" />
-              <Text style={styles.activeTimeText}>
-                Mulai pukul {formatTime(activeAttendance.inTime)} ({activeAttendance.elapsedFormatted})
-              </Text>
-            </View>
-          ) : (
-            <Text style={styles.idleText}>
-              Ambil presensi dengan verifikasi lokasi GPS & foto selfie Anda.
-            </Text>
-          )}
-
-          <Button
-            title={isClockedIn ? 'Presensi Pulang (Clock Out)' : 'Presensi Masuk Sekarang'}
-            variant={isClockedIn ? 'danger' : 'primary'}
-            onPress={() => navigation.navigate('ClockIn')}
-            icon={
-              <Ionicons
-                name={isClockedIn ? 'log-out-outline' : 'finger-print-outline'}
-                size={20}
-                color="#ffffff"
+        {/* Attendance Action Widget (controlled by Admin show_attendance toggle) */}
+        {settings.show_attendance !== false && (
+          <Card style={[styles.attendanceCard, { borderTopWidth: 4, borderTopColor: primaryColor }]}>
+            <View style={styles.attendanceHeader}>
+              <View>
+                <Text style={styles.widgetSub}>STATUS KEHADIRAN HARI INI</Text>
+                <Text style={styles.widgetTitle}>
+                  {isClockedIn ? 'Sedang Bekerja (Clocked In)' : 'Belum Presensi Masuk'}
+                </Text>
+              </View>
+              <Badge
+                label={isClockedIn ? 'Aktif' : 'Offline'}
+                color={isClockedIn ? '#10b981' : '#94a3b8'}
               />
-            }
-            style={styles.clockActionBtn}
-          />
-        </Card>
+            </View>
+
+            {isClockedIn && activeAttendance ? (
+              <View style={styles.activeTimeBox}>
+                <Ionicons name="time-outline" size={20} color="#10b981" />
+                <Text style={styles.activeTimeText}>
+                  Mulai pukul {formatTime(activeAttendance.inTime)} ({activeAttendance.elapsedFormatted})
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.idleText}>
+                Ambil presensi dengan verifikasi lokasi GPS & foto selfie Anda.
+              </Text>
+            )}
+
+            <Button
+              title={isClockedIn ? 'Presensi Pulang (Clock Out)' : 'Presensi Masuk Sekarang'}
+              variant={isClockedIn ? 'danger' : 'primary'}
+              onPress={() => navigation.navigate('ClockIn')}
+              icon={
+                <Ionicons
+                  name={isClockedIn ? 'log-out-outline' : 'finger-print-outline'}
+                  size={20}
+                  color="#ffffff"
+                />
+              }
+              style={styles.clockActionBtn}
+            />
+          </Card>
+        )}
 
         {/* Stats Row */}
         <View style={styles.statsRow}>
           <StatCard
-            title="Projects Aktif"
+            title={`${projectLabels.plural} Aktif`}
             value={activeProjects.length}
             icon="briefcase-outline"
             color={primaryColor}
@@ -290,7 +293,7 @@ export const DashboardScreen = () => {
           <View style={styles.taskSummaryHeader}>
             <Text style={styles.taskSummaryTitle}>Grafik Status Tugas</Text>
             <Text style={styles.taskSummaryMeta}>
-              Project Selesai: {summary.projects_completed}
+              {projectLabels.singular} Selesai: {summary.projects_completed}
             </Text>
           </View>
           <View style={styles.breakdownRow}>
@@ -313,19 +316,21 @@ export const DashboardScreen = () => {
               <Text style={styles.breakdownLabel}>Done</Text>
             </View>
           </View>
-          <TouchableOpacity
-            style={[styles.webPortalBtn, { borderColor: `${primaryColor}35`, backgroundColor: `${primaryColor}0D` }]}
-            onPress={() => {
-              const url = settings.web_app_url || 'https://indodefence.net';
-              Linking.openURL(url).catch(() => {});
-            }}
-          >
-            <Ionicons name="globe-outline" size={16} color={primaryColor} />
-            <Text style={[styles.webPortalText, { color: primaryColor }]} numberOfLines={1}>
-              Buka Portal Web Utama ({(settings.web_app_url || 'https://indodefence.net').replace(/^https?:\/\//i, '')})
-            </Text>
-            <Ionicons name="open-outline" size={15} color={primaryColor} />
-          </TouchableOpacity>
+          {settings.show_web_portal_url !== false && (
+            <TouchableOpacity
+              style={[styles.webPortalBtn, { borderColor: `${primaryColor}35`, backgroundColor: `${primaryColor}0D` }]}
+              onPress={() => {
+                const url = settings.web_app_url || 'https://indodefence.net';
+                Linking.openURL(url).catch(() => {});
+              }}
+            >
+              <Ionicons name="globe-outline" size={16} color={primaryColor} />
+              <Text style={[styles.webPortalText, { color: primaryColor }]} numberOfLines={1}>
+                Buka Portal Web Utama ({(settings.web_app_url || 'https://indodefence.net').replace(/^https?:\/\//i, '')})
+              </Text>
+              <Ionicons name="open-outline" size={15} color={primaryColor} />
+            </TouchableOpacity>
+          )}
         </Card>
 
         {/* Enriched Platform Modules & Google Workspace Shortcuts */}

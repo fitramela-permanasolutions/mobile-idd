@@ -27,7 +27,22 @@ export interface PlatformModules {
 export interface PlatformSettings {
   app_title: string;
   web_app_url: string;
+  show_web_portal_url: boolean;
   prevent_screenshot: boolean;
+  cloudflare_enabled: boolean;
+  cloudflare_turnstile_site_key: string;
+  allow_rooted_device: boolean;
+  mobile_session_timeout_hours: number;
+  project_terminology: 'project' | 'department';
+  enable_push_notification: boolean;
+  enable_chat_via_pusher: boolean;
+  pusher_key: string;
+  pusher_cluster: string;
+  max_upload_size: number;
+  show_todo: boolean;
+  show_kanban: boolean;
+  show_attendance: boolean;
+  google_oauth_client_id: string;
   footer_copyright_text: string;
   default_theme_color: string;
   pwa_theme_color: string;
@@ -76,7 +91,22 @@ interface PlatformState {
 const DEFAULT_SETTINGS: PlatformSettings = {
   app_title: 'Indodefence ( IDD )',
   web_app_url: 'https://indodefence.net',
+  show_web_portal_url: true,
   prevent_screenshot: false,
+  cloudflare_enabled: false,
+  cloudflare_turnstile_site_key: '',
+  allow_rooted_device: true,
+  mobile_session_timeout_hours: 168,
+  project_terminology: 'project',
+  enable_push_notification: false,
+  enable_chat_via_pusher: true,
+  pusher_key: '',
+  pusher_cluster: 'ap1',
+  max_upload_size: 25,
+  show_todo: true,
+  show_kanban: true,
+  show_attendance: true,
+  google_oauth_client_id: '',
   footer_copyright_text: 'Medianusa Permana',
   default_theme_color: 'F2F2F2',
   pwa_theme_color: '#00628d',
@@ -171,6 +201,15 @@ async function normalizeMediaUrls(
     site_logo_url: resolveUrl(raw.site_logo_url) ?? null,
     favicon_url: resolveUrl(raw.favicon_url) ?? null,
     signin_background_url: resolveUrl(raw.signin_background_url) ?? null,
+  };
+}
+
+export function getProjectLabels(settings?: Partial<PlatformSettings> | null) {
+  const isDept = settings?.project_terminology === 'department';
+  return {
+    singular: isDept ? 'Departemen' : 'Project',
+    plural: isDept ? 'Departemen' : 'Projects',
+    lower: isDept ? 'departemen' : 'project',
   };
 }
 

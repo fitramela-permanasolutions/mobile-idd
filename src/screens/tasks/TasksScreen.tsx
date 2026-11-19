@@ -31,8 +31,16 @@ export const TasksScreen = () => {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [statuses, setStatuses] = useState<TaskStatus[]>([]);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
-  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const [viewMode, setViewMode] = useState<'kanban' | 'list'>(
+    settings.show_kanban === false ? 'list' : 'kanban'
+  );
   const [onlyMyTasks, setOnlyMyTasks] = useState(true);
+
+  useEffect(() => {
+    if (settings.show_kanban === false && viewMode === 'kanban') {
+      setViewMode('list');
+    }
+  }, [settings.show_kanban, viewMode]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -95,36 +103,42 @@ export const TasksScreen = () => {
       <Header
         title="Tugas & Aktivitas"
         subtitle="Manajemen Task Terintegrasi"
-        rightAction={{
-          icon: viewMode === 'kanban' ? 'list-outline' : 'grid-outline',
-          onPress: () => setViewMode(viewMode === 'kanban' ? 'list' : 'kanban'),
-        }}
+        rightAction={
+          settings.show_kanban !== false
+            ? {
+                icon: viewMode === 'kanban' ? 'list-outline' : 'grid-outline',
+                onPress: () => setViewMode(viewMode === 'kanban' ? 'list' : 'kanban'),
+              }
+            : undefined
+        }
       />
 
       {/* Control Bar: View Toggle & My Tasks Filter */}
       <View style={styles.controlBar}>
         <View style={styles.viewToggleGroup}>
-          <TouchableOpacity
-            style={[
-              styles.toggleBtn,
-              viewMode === 'kanban' && { backgroundColor: primaryColor },
-            ]}
-            onPress={() => setViewMode('kanban')}
-          >
-            <Ionicons
-              name="grid-outline"
-              size={16}
-              color={viewMode === 'kanban' ? '#ffffff' : '#64748b'}
-            />
-            <Text
+          {settings.show_kanban !== false && (
+            <TouchableOpacity
               style={[
-                styles.toggleText,
-                viewMode === 'kanban' && styles.toggleTextActive,
+                styles.toggleBtn,
+                viewMode === 'kanban' && { backgroundColor: primaryColor },
               ]}
+              onPress={() => setViewMode('kanban')}
             >
-              Kanban
-            </Text>
-          </TouchableOpacity>
+              <Ionicons
+                name="grid-outline"
+                size={16}
+                color={viewMode === 'kanban' ? '#ffffff' : '#64748b'}
+              />
+              <Text
+                style={[
+                  styles.toggleText,
+                  viewMode === 'kanban' && styles.toggleTextActive,
+                ]}
+              >
+                Kanban
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <TouchableOpacity
             style={[

@@ -19,13 +19,14 @@ import { Project } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { usePlatformStore } from '../../store/usePlatformStore';
+import { usePlatformStore, getProjectLabels } from '../../store/usePlatformStore';
 
 export const ProjectsScreen = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const { settings } = usePlatformStore();
   const primaryColor = settings.primary_color || '#00628d';
+  const projectLabels = getProjectLabels(settings);
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -73,7 +74,7 @@ export const ProjectsScreen = () => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <Header title="Projects" subtitle={`Portfolio ${settings.app_title}`} />
+      <Header title={projectLabels.plural} subtitle={`Portfolio ${settings.app_title}`} />
 
       {/* Filter Tabs */}
       <View style={styles.filterBar}>
@@ -120,8 +121,8 @@ export const ProjectsScreen = () => {
           ListEmptyComponent={
             <EmptyState
               icon="briefcase-outline"
-              title="Tidak Ada Project"
-              description="Tidak ada project ditemukan untuk filter yang dipilih."
+              title={`Tidak Ada ${projectLabels.singular}`}
+              description={`Tidak ada ${projectLabels.lower} ditemukan untuk filter yang dipilih.`}
             />
           }
           renderItem={({ item }) => (

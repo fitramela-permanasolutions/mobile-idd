@@ -676,6 +676,7 @@ export const WorkspaceHubScreen = () => {
           {/* TAB 4: TODOS & NOTES */}
           {activeTab === 'notes' && (
             <>
+              {settings.show_todo !== false && (
               <Card style={styles.sectionCard}>
                 <Text style={styles.cardTitle}>To-Do List Pribadi ({todos.length})</Text>
                 <View style={styles.todoInputRow}>
@@ -737,6 +738,7 @@ export const WorkspaceHubScreen = () => {
                   </TouchableOpacity>
                 ))}
               </Card>
+              )}
 
               <View style={styles.listHeader}>
                 <Text style={styles.listTitle}>Catatan Tersimpan ({notes.length})</Text>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,32 +6,106 @@ import {
   ScrollView,
   ActivityIndicator,
   TouchableOpacity,
+  TextInput,
+  Alert,
+  Image,
+  Linking,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { Header } from '../../components/Header';
 import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
-import { api } from '../../api/client';
+import { api, getCurrentBaseUrl } from '../../api/client';
 import { Project, Task } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { usePlatformStore } from '../../store/usePlatformStore';
+import { usePlatformStore, getProjectLabels } from '../../store/usePlatformStore';
+import { useAuthStore } from '../../store/useAuthStore';
+import { canWriteInProject, isClientRole } from '../../utils/rbac';
+import { pusherClient } from '../../utils/pusherClient';
+import { getFriendlyErrorMessage } from '../../utils/errorHandler';
 
-type ProjectSubTab = 'overview' | 'tasks' | 'milestones' | 'timesheets';
+type ProjectSubTab = 'overview' | 'tasks' | 'chat' | 'comments' | 'files' | 'milestones' | 'timesheets';
 
 export const ProjectDetailScreen = () => {
   const route = useRoute<any>();
   const navigation = useNavigation<any>();
   const { projectId, title } = route.params;
-  const primaryColor = usePlatformStore((s) => s.settings.primary_color) || '#00628d';
+  const { settings } = usePlatformStore();
+  const { user } = useAuthStore();
+  const primaryColor = settings.primary_color || '#00628d';
+  const projectLabels = getProjectLabels(settings);
+  const canWrite = canWriteInProject(user);
+  const isClient = isClientRole(user);
 
   const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [onlyMyTasks, setOnlyMyTasks] = useState(false);
+  const [comments, setComments] = useState<any[]>([]);
+  const [projectFiles, setProjectFiles] = useState<any[]>([]);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [serverRoot, setServerRoot] = useState('https://mobileserver.indodefence.net');
+
   const [isLoading, setIsLoading] = useState(true);
   const [subTab, setSubTab] = useState<ProjectSubTab>('overview');
 
+  // Comment & Chat inputs + attachments
+  const [commentText, setCommentText] = useState('');
+  const [commentAttachment, setCommentAttachment] = useState<{
+    uri: string;
+    name: string;
+    mimeType: string;
+    size?: number;
+  } | null>(null);
+  const [isSendingComment, setIsSendingComment] = useState(false);
+
+  const [chatText, setChatText] = useState('');
+  const [chatAttachment, setChatAttachment] = useState<{
+    uri: string;
+    name: string;
+    mimeType: string;
+    size?: number;
+  } | null>(null);
+  const [isSendingChat, setIsSendingChat] = useState(false);
+  const [isUploadingFile, setIsUploadingFile] = useState(false);
+  const chatScrollRef = useRef<any>(null);
+
+  const loadTasks = useCallback(
+    async (mineOnly: boolean) => {
+      try {
+        const res: any = await api.getTasks({
+          projectId,
+          onlyMyTasks: mineOnly || undefined,
+        });
+        if (res?.data) setTasks(res.data);
+      } catch {
+        // ignore
+      }
+    },
+    [projectId]
+  );
+
+  const loadExtras = useCallback(async () => {
+    try {
+      const [cRes, fRes, chatRes]: any = await Promise.allSettled([
+        api.getProjectComments(projectId),
+        api.getProjectFiles(projectId),
+        api.getProjectChat(projectId),
+      ]);
+      if (cRes.status === 'fulfilled' && cRes.value?.data) setComments(cRes.value.data);
+      if (fRes.status === 'fulfilled' && fRes.value?.data) setProjectFiles(fRes.value.data);
+      if (chatRes.status === 'fulfilled' && chatRes.value?.data) setChatMessages(chatRes.value.data);
+    } catch {
+      // ignore
+    }
+  }, [projectId]);
+
   useEffect(() => {
+    getCurrentBaseUrl().then((url) => setServerRoot(url.replace(/\/api\/v\d+\/?$/i, '')));
     const fetchDetail = async () => {
       try {
         const [projRes, tasksRes]: any = await Promise.all([
@@ -41,6 +115,7 @@ export const ProjectDetailScreen = () => {
 
         if (projRes?.data) setProject(projRes.data);
         if (tasksRes?.data) setTasks(tasksRes.data);
+        await loadExtras();
       } catch {
         // Continue
       } finally {
@@ -49,12 +124,202 @@ export const ProjectDetailScreen = () => {
     };
 
     fetchDetail();
-  }, [projectId]);
+  }, [projectId, loadExtras]);
+
+  useEffect(() => {
+    loadTasks(onlyMyTasks);
+  }, [onlyMyTasks, loadTasks]);
+
+  // Realtime Pusher subscriptions for Project Group Chat & Project Comments
+  useEffect(() => {
+    if (!settings.enable_push_notification || !settings.pusher_key) return;
+    pusherClient.connect(settings.pusher_key, settings.pusher_cluster || 'ap1');
+
+    const unsubChat = pusherClient.subscribe(
+      `project_${projectId}_chat`,
+      'new-message',
+      (msg: any) => {
+        if (!msg?.id) return;
+        setChatMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      }
+    );
+
+    const unsubComments = pusherClient.subscribe(
+      `project_${projectId}_comments`,
+      'new-comment',
+      (c: any) => {
+        if (!c?.id) return;
+        setComments((prev) => (prev.some((x) => x.id === c.id) ? prev : [c, ...prev]));
+      }
+    );
+
+    return () => {
+      unsubChat();
+      unsubComments();
+    };
+  }, [projectId, settings.enable_push_notification, settings.pusher_key, settings.pusher_cluster]);
+
+  const validateFileSize = (size?: number): boolean => {
+    const maxMb = settings.max_upload_size || 25;
+    if (size && size > maxMb * 1024 * 1024) {
+      Alert.alert(
+        'Ukuran Berkas Terlalu Besar',
+        `Ukuran berkas melebihi batas maksimal ${maxMb} MB yang ditetapkan oleh Admin.`
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const pickFileOrPhoto = async (
+    mode: 'file' | 'gallery' | 'camera'
+  ): Promise<{ uri: string; name: string; mimeType: string; size?: number } | null> => {
+    try {
+      if (mode === 'file') {
+        const res = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: '*/*' });
+        if (res.canceled || !res.assets?.[0]) return null;
+        const a = res.assets[0];
+        if (!validateFileSize(a.size)) return null;
+        return {
+          uri: a.uri,
+          name: a.name || `file-${Date.now()}`,
+          mimeType: a.mimeType || 'application/octet-stream',
+          size: a.size,
+        };
+      }
+      if (mode === 'camera') {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert('Izin Kamera', 'Izinkan akses kamera untuk mengambil foto.');
+          return null;
+        }
+        const res = await ImagePicker.launchCameraAsync({ quality: 0.75 });
+        if (res.canceled || !res.assets?.[0]) return null;
+        const a = res.assets[0];
+        if (!validateFileSize(a.fileSize)) return null;
+        return {
+          uri: a.uri,
+          name: a.fileName || `photo-${Date.now()}.jpg`,
+          mimeType: a.mimeType || 'image/jpeg',
+          size: a.fileSize,
+        };
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+      });
+      if (res.canceled || !res.assets?.[0]) return null;
+      const a = res.assets[0];
+      if (!validateFileSize(a.fileSize)) return null;
+      return {
+        uri: a.uri,
+        name: a.fileName || `image-${Date.now()}.jpg`,
+        mimeType: a.mimeType || 'image/jpeg',
+        size: a.fileSize,
+      };
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Tidak dapat memilih berkas.'));
+      return null;
+    }
+  };
+
+  const handleSendProjectComment = async () => {
+    if (!canWrite || (!commentText.trim() && !commentAttachment)) return;
+    setIsSendingComment(true);
+    try {
+      let res: any;
+      if (commentAttachment) {
+        const fd = new FormData();
+        fd.append('description', commentText.trim());
+        fd.append('file', {
+          uri: commentAttachment.uri,
+          name: commentAttachment.name,
+          type: commentAttachment.mimeType,
+        } as any);
+        res = await api.addProjectComment(projectId, commentText.trim(), fd);
+      } else {
+        res = await api.addProjectComment(projectId, commentText.trim());
+      }
+      if (res?.data) {
+        setComments((prev) =>
+          prev.some((c) => c.id === res.data.id) ? prev : [res.data, ...prev]
+        );
+      }
+      setCommentText('');
+      setCommentAttachment(null);
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal mengirim komentar.'));
+    } finally {
+      setIsSendingComment(false);
+    }
+  };
+
+  const handleSendChat = async () => {
+    if (!canWrite || (!chatText.trim() && !chatAttachment)) return;
+    setIsSendingChat(true);
+    try {
+      let res: any;
+      if (chatAttachment) {
+        const fd = new FormData();
+        fd.append('message', chatText.trim());
+        fd.append('file', {
+          uri: chatAttachment.uri,
+          name: chatAttachment.name,
+          type: chatAttachment.mimeType,
+        } as any);
+        res = await api.sendProjectChat(projectId, chatText.trim(), fd);
+      } else {
+        res = await api.sendProjectChat(projectId, chatText.trim());
+      }
+      if (res?.data) {
+        setChatMessages((prev) =>
+          prev.some((m) => m.id === res.data.id) ? prev : [...prev, res.data]
+        );
+      }
+      setChatText('');
+      setChatAttachment(null);
+      setTimeout(() => chatScrollRef.current?.scrollToEnd({ animated: true }), 150);
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal mengirim pesan.'));
+    } finally {
+      setIsSendingChat(false);
+    }
+  };
+
+  const handleUploadProjectFile = async (mode: 'file' | 'gallery' | 'camera') => {
+    if (!canWrite) return;
+    const picked = await pickFileOrPhoto(mode);
+    if (!picked) return;
+    setIsUploadingFile(true);
+    try {
+      const fd = new FormData();
+      fd.append('description', `Diunggah di ${projectLabels.singular}`);
+      fd.append('file', {
+        uri: picked.uri,
+        name: picked.name,
+        type: picked.mimeType,
+      } as any);
+      const res: any = await api.uploadProjectFile(projectId, fd);
+      if (res?.data) {
+        setProjectFiles((prev) => [res.data, ...prev]);
+        Alert.alert('Sukses', `Berkas "${picked.name}" berhasil diunggah.`);
+      }
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Gagal mengunggah berkas.'));
+    } finally {
+      setIsUploadingFile(false);
+    }
+  };
+
+  const resolveMediaUrl = (url?: string | null) => {
+    if (!url) return '';
+    return url.startsWith('http') ? url : `${serverRoot}${url}`;
+  };
 
   if (isLoading) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
-        <Header title={title || 'Detail Project'} showBack />
+        <Header title={title || `Detail ${projectLabels.singular}`} showBack />
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={primaryColor} />
         </View>
@@ -69,16 +334,28 @@ export const ProjectDetailScreen = () => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
       <Header
-        title={project?.title || 'Detail Project'}
-        subtitle={project?.client_name}
+        title={project?.title || `Detail ${projectLabels.singular}`}
+        subtitle={
+          isClient
+            ? `${project?.client_name || projectLabels.singular} • Mode Read-Only`
+            : project?.client_name
+        }
         showBack
       />
 
-      {/* Project Sub-Navigation Tabs following project_tab_order */}
-      <View style={styles.tabRow}>
+      {/* Project Sub-Navigation Tabs */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.tabScrollWrap}
+        contentContainerStyle={styles.tabRow}
+      >
         {[
           { key: 'overview', label: 'Overview' },
           { key: 'tasks', label: `Tugas (${tasks.length})` },
+          { key: 'chat', label: `Chat (${chatMessages.length})` },
+          { key: 'comments', label: `Diskusi (${comments.length})` },
+          { key: 'files', label: `Berkas (${projectFiles.length})` },
           { key: 'milestones', label: `Milestone (${milestones.length})` },
           { key: 'timesheets', label: `Timesheet (${timesheets.length})` },
         ].map((tab) => {
@@ -98,9 +375,14 @@ export const ProjectDetailScreen = () => {
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      <ScrollView
+        ref={subTab === 'chat' ? chatScrollRef : undefined}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
         {subTab === 'overview' && (
           <>
             {/* Info Card */}
@@ -202,10 +484,42 @@ export const ProjectDetailScreen = () => {
 
         {subTab === 'tasks' && (
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Daftar Tugas Project ({tasks.length})</Text>
+            <View style={styles.taskFilterHeader}>
+              <Text style={styles.sectionTitle}>
+                Daftar Tugas ({tasks.length})
+              </Text>
+              <View style={styles.taskFilterPills}>
+                <TouchableOpacity
+                  style={[
+                    styles.filterPill,
+                    !onlyMyTasks && { backgroundColor: primaryColor, borderColor: primaryColor },
+                  ]}
+                  onPress={() => setOnlyMyTasks(false)}
+                >
+                  <Text style={[styles.filterPillText, !onlyMyTasks && { color: '#ffffff' }]}>
+                    Semua Tugas
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.filterPill,
+                    onlyMyTasks && { backgroundColor: primaryColor, borderColor: primaryColor },
+                  ]}
+                  onPress={() => setOnlyMyTasks(true)}
+                >
+                  <Text style={[styles.filterPillText, onlyMyTasks && { color: '#ffffff' }]}>
+                    Tugas Saya
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
             {tasks.length === 0 ? (
               <Card style={styles.emptyCard}>
-                <Text style={styles.emptyText}>Belum ada tugas di project ini.</Text>
+                <Text style={styles.emptyText}>
+                  {onlyMyTasks
+                    ? `Belum ada tugas yang ditugaskan kepada Anda di ${projectLabels.lower} ini.`
+                    : `Belum ada tugas di ${projectLabels.lower} ini.`}
+                </Text>
               </Card>
             ) : (
               tasks.map((task) => (
@@ -219,6 +533,312 @@ export const ProjectDetailScreen = () => {
                     <Text style={styles.assigneeName}>{task.assigned_to_name}</Text>
                   </View>
                   <Text style={styles.taskTitle}>{task.title}</Text>
+                </Card>
+              ))
+            )}
+          </View>
+        )}
+
+        {subTab === 'chat' && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>
+              Group Chat {projectLabels.singular} (Realtime)
+            </Text>
+            {chatMessages.length === 0 ? (
+              <Card style={styles.emptyCard}>
+                <Text style={styles.emptyText}>
+                  Belum ada pesan chat di {projectLabels.lower} ini. Mulai diskusi dengan tim!
+                </Text>
+              </Card>
+            ) : (
+              chatMessages.map((m) => {
+                const isMe = Number(m.user_id) === Number(user?.id);
+                return (
+                  <View
+                    key={m.id}
+                    style={[
+                      styles.chatBubble,
+                      isMe
+                        ? { alignSelf: 'flex-end', backgroundColor: `${primaryColor}16`, borderColor: `${primaryColor}40` }
+                        : { alignSelf: 'flex-start', backgroundColor: '#ffffff', borderColor: '#e2e8f0' },
+                    ]}
+                  >
+                    <Text style={[styles.chatSender, { color: primaryColor }]}>
+                      {isMe ? 'Anda' : m.sender_name}
+                    </Text>
+                    <Text style={styles.chatMsgText}>{m.message}</Text>
+                    {Array.isArray(m.attachments) &&
+                      m.attachments.map((att: any, idx: number) =>
+                        att.is_image ? (
+                          <TouchableOpacity
+                            key={idx}
+                            onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                          >
+                            <Image
+                              source={{ uri: resolveMediaUrl(att.url) }}
+                              style={styles.inlineAttachmentImg}
+                              resizeMode="cover"
+                            />
+                          </TouchableOpacity>
+                        ) : (
+                          <TouchableOpacity
+                            key={idx}
+                            style={styles.attachmentChip}
+                            onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                          >
+                            <Ionicons name="document-attach-outline" size={14} color={primaryColor} />
+                            <Text style={[styles.attachmentChipText, { color: primaryColor }]} numberOfLines={1}>
+                              {att.original_name}
+                            </Text>
+                          </TouchableOpacity>
+                        )
+                      )}
+                    <Text style={styles.chatTime}>
+                      {m.created_at ? new Date(m.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''}
+                    </Text>
+                  </View>
+                );
+              })
+            )}
+
+            {canWrite ? (
+              <Card style={styles.composerCard}>
+                {chatAttachment && (
+                  <View style={styles.pendingAttachRow}>
+                    <Ionicons name="attach" size={15} color={primaryColor} />
+                    <Text style={styles.pendingAttachText} numberOfLines={1}>
+                      {chatAttachment.name}
+                    </Text>
+                    <TouchableOpacity onPress={() => setChatAttachment(null)}>
+                      <Ionicons name="close-circle" size={18} color="#ef4444" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+                <View style={styles.composerRow}>
+                  <TouchableOpacity
+                    style={styles.attachIconBtn}
+                    onPress={async () => {
+                      const p = await pickFileOrPhoto('gallery');
+                      if (p) setChatAttachment(p);
+                    }}
+                  >
+                    <Ionicons name="image-outline" size={20} color="#475569" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.attachIconBtn}
+                    onPress={async () => {
+                      const p = await pickFileOrPhoto('file');
+                      if (p) setChatAttachment(p);
+                    }}
+                  >
+                    <Ionicons name="attach" size={20} color="#475569" />
+                  </TouchableOpacity>
+                  <TextInput
+                    style={styles.composerInput}
+                    placeholder="Ketik pesan grup..."
+                    value={chatText}
+                    onChangeText={setChatText}
+                  />
+                  <TouchableOpacity
+                    style={[styles.sendBtn, { backgroundColor: primaryColor }]}
+                    onPress={handleSendChat}
+                    disabled={isSendingChat}
+                  >
+                    {isSendingChat ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Ionicons name="send" size={16} color="#ffffff" />
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </Card>
+            ) : (
+              <View style={styles.readOnlyNotice}>
+                <Ionicons name="eye-outline" size={16} color="#64748b" />
+                <Text style={styles.readOnlyNoticeText}>
+                  Mode Read-Only (Client): Anda hanya dapat membaca pesan chat.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
+
+        {subTab === 'comments' && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Diskusi & Komentar ({comments.length})</Text>
+            {canWrite ? (
+              <Card style={[styles.composerCard, { marginBottom: 12 }]}>
+                {commentAttachment && (
+                  <View style={styles.pendingAttachRow}>
+                    <Ionicons name="attach" size={15} color={primaryColor} />
+                    <Text style={styles.pendingAttachText} numberOfLines={1}>
+                      {commentAttachment.name}
+                    </Text>
+                    <TouchableOpacity onPress={() => setCommentAttachment(null)}>
+                      <Ionicons name="close-circle" size={18} color="#ef4444" />
+                    </TouchableOpacity>
+                  </View>
+                )}
+                <View style={styles.composerRow}>
+                  <TouchableOpacity
+                    style={styles.attachIconBtn}
+                    onPress={async () => {
+                      const p = await pickFileOrPhoto('camera');
+                      if (p) setCommentAttachment(p);
+                    }}
+                  >
+                    <Ionicons name="camera-outline" size={20} color="#475569" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.attachIconBtn}
+                    onPress={async () => {
+                      const p = await pickFileOrPhoto('gallery');
+                      if (p) setCommentAttachment(p);
+                    }}
+                  >
+                    <Ionicons name="image-outline" size={20} color="#475569" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.attachIconBtn}
+                    onPress={async () => {
+                      const p = await pickFileOrPhoto('file');
+                      if (p) setCommentAttachment(p);
+                    }}
+                  >
+                    <Ionicons name="attach" size={20} color="#475569" />
+                  </TouchableOpacity>
+                  <TextInput
+                    style={styles.composerInput}
+                    placeholder="Tulis komentar project..."
+                    value={commentText}
+                    onChangeText={setCommentText}
+                  />
+                  <TouchableOpacity
+                    style={[styles.sendBtn, { backgroundColor: primaryColor }]}
+                    onPress={handleSendProjectComment}
+                    disabled={isSendingComment}
+                  >
+                    {isSendingComment ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Ionicons name="send" size={16} color="#ffffff" />
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </Card>
+            ) : null}
+
+            {comments.length === 0 ? (
+              <Card style={styles.emptyCard}>
+                <Text style={styles.emptyText}>Belum ada komentar di {projectLabels.lower} ini.</Text>
+              </Card>
+            ) : (
+              comments.map((c) => (
+                <Card key={c.id} style={styles.taskCard}>
+                  <View style={styles.taskHeader}>
+                    <Text style={[styles.chatSender, { color: primaryColor }]}>{c.author_name}</Text>
+                    <Text style={styles.noteMeta}>{formatDate(c.created_at)}</Text>
+                  </View>
+                  <Text style={styles.noteDesc}>{c.description}</Text>
+                  {Array.isArray(c.attachments) &&
+                    c.attachments.map((att: any, idx: number) =>
+                      att.is_image ? (
+                        <TouchableOpacity
+                          key={idx}
+                          onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                        >
+                          <Image
+                            source={{ uri: resolveMediaUrl(att.url) }}
+                            style={styles.inlineAttachmentImg}
+                            resizeMode="cover"
+                          />
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          key={idx}
+                          style={styles.attachmentChip}
+                          onPress={() => Linking.openURL(resolveMediaUrl(att.url)).catch(() => {})}
+                        >
+                          <Ionicons name="document-attach-outline" size={14} color={primaryColor} />
+                          <Text style={[styles.attachmentChipText, { color: primaryColor }]} numberOfLines={1}>
+                            {att.original_name}
+                          </Text>
+                        </TouchableOpacity>
+                      )
+                    )}
+                </Card>
+              ))
+            )}
+          </View>
+        )}
+
+        {subTab === 'files' && (
+          <View style={styles.section}>
+            <View style={styles.taskFilterHeader}>
+              <Text style={styles.sectionTitle}>
+                Dokumen & Foto {projectLabels.singular} ({projectFiles.length})
+              </Text>
+              {canWrite && (
+                <View style={styles.taskFilterPills}>
+                  <TouchableOpacity
+                    style={[styles.filterPill, { backgroundColor: primaryColor, borderColor: primaryColor }]}
+                    onPress={() => handleUploadProjectFile('camera')}
+                    disabled={isUploadingFile}
+                  >
+                    <Ionicons name="camera-outline" size={14} color="#ffffff" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.filterPill, { backgroundColor: primaryColor, borderColor: primaryColor }]}
+                    onPress={() => handleUploadProjectFile('gallery')}
+                    disabled={isUploadingFile}
+                  >
+                    <Ionicons name="image-outline" size={14} color="#ffffff" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.filterPill, { backgroundColor: primaryColor, borderColor: primaryColor }]}
+                    onPress={() => handleUploadProjectFile('file')}
+                    disabled={isUploadingFile}
+                  >
+                    <Text style={[styles.filterPillText, { color: '#ffffff' }]}>
+                      {isUploadingFile ? '...' : '+ File'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+            {projectFiles.length === 0 ? (
+              <Card style={styles.emptyCard}>
+                <Text style={styles.emptyText}>Belum ada dokumen yang diunggah di {projectLabels.lower} ini.</Text>
+              </Card>
+            ) : (
+              projectFiles.map((f) => (
+                <Card
+                  key={f.id}
+                  style={styles.taskCard}
+                  onPress={() => Linking.openURL(resolveMediaUrl(f.preview_url)).catch(() => {})}
+                >
+                  <View style={styles.taskHeader}>
+                    <Ionicons
+                      name={f.is_image ? 'image-outline' : 'document-text-outline'}
+                      size={20}
+                      color={primaryColor}
+                    />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={styles.taskTitle} numberOfLines={1}>
+                        {f.original_name}
+                      </Text>
+                      <Text style={styles.noteMeta}>
+                        {f.file_size_formatted} • Oleh {f.uploaded_by_name} • {formatDate(f.created_at)}
+                      </Text>
+                    </View>
+                  </View>
+                  {f.is_image && f.preview_url ? (
+                    <Image
+                      source={{ uri: resolveMediaUrl(f.preview_url) }}
+                      style={styles.inlineAttachmentImg}
+                      resizeMode="cover"
+                    />
+                  ) : null}
                 </Card>
               ))
             )}
@@ -275,6 +895,7 @@ export const ProjectDetailScreen = () => {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
@@ -284,19 +905,21 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8fafc',
   },
-  tabRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+  tabScrollWrap: {
+    flexGrow: 0,
     backgroundColor: '#ffffff',
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
+  },
+  tabRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     gap: 6,
   },
   tabBtn: {
-    flex: 1,
     paddingVertical: 7,
-    paddingHorizontal: 6,
+    paddingHorizontal: 12,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#cbd5e1',
@@ -475,5 +1098,143 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 13,
     color: '#94a3b8',
+  },
+  taskFilterHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  taskFilterPills: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff',
+  },
+  filterPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  chatBubble: {
+    maxWidth: '86%',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 10,
+  },
+  chatSender: {
+    fontSize: 12,
+    fontWeight: '800',
+    marginBottom: 3,
+  },
+  chatMsgText: {
+    fontSize: 14,
+    color: '#1e293b',
+    lineHeight: 20,
+  },
+  chatTime: {
+    fontSize: 10,
+    color: '#94a3b8',
+    textAlign: 'right',
+    marginTop: 4,
+  },
+  composerCard: {
+    padding: 10,
+    marginTop: 8,
+  },
+  composerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  composerInput: {
+    flex: 1,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: '#0f172a',
+  },
+  attachIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingAttachRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  pendingAttachText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#334155',
+    fontWeight: '600',
+  },
+  inlineAttachmentImg: {
+    width: '100%',
+    height: 160,
+    borderRadius: 10,
+    marginTop: 8,
+    backgroundColor: '#e2e8f0',
+  },
+  attachmentChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 6,
+  },
+  attachmentChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+  },
+  readOnlyNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 8,
+  },
+  readOnlyNoticeText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '600',
+    flex: 1,
   },
 });

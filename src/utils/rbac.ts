@@ -51,3 +51,37 @@ export function getUserRoleLabel(user?: Partial<User> | null): string {
   }
   return user.job_title?.trim() || 'Staff';
 }
+
+const CLIENT_ROLE_REGEX = /client/i;
+
+export function isClientRole(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  if (isAdminOrSuperAdmin(user)) return false;
+
+  const candidates = [user.role_title, user.role, user.user_type]
+    .filter((val): val is string => typeof val === 'string' && val.trim().length > 0)
+    .map((val) => val.trim());
+
+  return candidates.some((c) => CLIENT_ROLE_REGEX.test(c));
+}
+
+export function isPicRole(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  if (isAdminOrSuperAdmin(user)) return true;
+
+  const candidates = [user.role_title, user.role, user.job_title]
+    .filter((val): val is string => typeof val === 'string' && val.trim().length > 0)
+    .map((val) => val.trim());
+
+  return candidates.some((c) => c.toLowerCase().includes('pic'));
+}
+
+export function canWriteInProject(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  return !isClientRole(user);
+}
+
+export function canManageChecklistItem(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  return isAdminOrSuperAdmin(user) || isPicRole(user);
+}

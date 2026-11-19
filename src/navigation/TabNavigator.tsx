@@ -9,12 +9,14 @@ import { TasksScreen } from '../screens/tasks/TasksScreen';
 import { FilesScreen } from '../screens/files/FilesScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
 import { BottomTabParamList } from '../types/index';
-import { usePlatformStore } from '../store/usePlatformStore';
+import { usePlatformStore, getProjectLabels } from '../store/usePlatformStore';
 
 const Tab = createBottomTabNavigator<BottomTabParamList>();
 
 export const TabNavigator = () => {
-  const primaryColor = usePlatformStore((s) => s.settings.primary_color) || '#00628d';
+  const settings = usePlatformStore((s) => s.settings);
+  const primaryColor = settings.primary_color || '#00628d';
+  const projectLabels = getProjectLabels(settings);
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 8);
 
@@ -71,15 +73,17 @@ export const TabNavigator = () => {
         component={DashboardScreen}
         options={{ tabBarLabel: 'Beranda' }}
       />
-      <Tab.Screen
-        name="ClockIn"
-        component={ClockInScreen}
-        options={{ tabBarLabel: 'Presensi' }}
-      />
+      {settings.show_attendance !== false && (
+        <Tab.Screen
+          name="ClockIn"
+          component={ClockInScreen}
+          options={{ tabBarLabel: 'Presensi' }}
+        />
+      )}
       <Tab.Screen
         name="Projects"
         component={ProjectsScreen}
-        options={{ tabBarLabel: 'Project' }}
+        options={{ tabBarLabel: projectLabels.singular }}
       />
       <Tab.Screen
         name="Tasks"

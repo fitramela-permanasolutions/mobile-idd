@@ -129,11 +129,16 @@ apiClient.interceptors.response.use(
 
 // API Service Methods
 export const api = {
-  // Auth
-  login: (data: { email: string; password: string }) => apiClient.post('/auth/login', data),
+  // Auth & Mobile Session Management
+  login: (data: { email: string; password: string; deviceInfo?: Record<string, any> }) =>
+    apiClient.post('/auth/login', data),
+  googleLogin: (data: { accessToken?: string; idToken?: string; deviceInfo?: Record<string, any> }) =>
+    apiClient.post('/auth/google', data),
   getMe: () => apiClient.get('/auth/me'),
   logout: () => apiClient.post('/auth/logout'),
   changePassword: (data: any) => apiClient.post('/auth/change-password', data),
+  getSessions: () => apiClient.get('/auth/sessions'),
+  revokeSession: (sessionId: number | string) => apiClient.delete(`/auth/sessions/${sessionId}`),
 
   // Attendance
   getAttendanceStatus: () => apiClient.get('/attendance/status'),
@@ -144,10 +149,35 @@ export const api = {
   getAttendanceHistory: (params?: { page?: number; limit?: number; startDate?: string; endDate?: string }) =>
     apiClient.get('/attendance/history', { params }),
 
-  // Projects
+  // Projects, Isolated Comments, Files & Realtime Group Chat
   getProjects: (params?: { status?: string; onlyMyProjects?: boolean }) =>
     apiClient.get('/projects', { params }),
   getProjectById: (id: number) => apiClient.get(`/projects/${id}`),
+  getProjectComments: (id: number) => apiClient.get(`/projects/${id}/comments`),
+  addProjectComment: (id: number, description: string, formData?: FormData) =>
+    formData
+      ? apiClient.post(`/projects/${id}/comments`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          transformRequest: (d) => d,
+          timeout: 60000,
+        })
+      : apiClient.post(`/projects/${id}/comments`, { description }),
+  getProjectFiles: (id: number) => apiClient.get(`/projects/${id}/files`),
+  uploadProjectFile: (id: number, formData: FormData) =>
+    apiClient.post(`/projects/${id}/files`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: (d) => d,
+      timeout: 60000,
+    }),
+  getProjectChat: (id: number) => apiClient.get(`/projects/${id}/chat`),
+  sendProjectChat: (id: number, message: string, formData?: FormData) =>
+    formData
+      ? apiClient.post(`/projects/${id}/chat`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          transformRequest: (d) => d,
+          timeout: 60000,
+        })
+      : apiClient.post(`/projects/${id}/chat`, { message }),
 
   // Tasks, Checklists & Comments
   getTaskStatuses: () => apiClient.get('/tasks/statuses'),
@@ -163,7 +193,18 @@ export const api = {
   updateTaskStatus: (id: number, statusId: number) => apiClient.patch(`/tasks/${id}/status`, { statusId }),
   addTaskChecklist: (id: number, title: string) => apiClient.post(`/tasks/${id}/checklists`, { title }),
   toggleTaskChecklist: (checklistId: number) => apiClient.patch(`/tasks/checklists/${checklistId}/toggle`),
-  addTaskComment: (id: number, description: string) => apiClient.post(`/tasks/${id}/comments`, { description }),
+  editTaskChecklist: (checklistId: number, title: string) =>
+    apiClient.put(`/tasks/checklists/${checklistId}`, { title }),
+  deleteTaskChecklist: (checklistId: number) =>
+    apiClient.delete(`/tasks/checklists/${checklistId}`),
+  addTaskComment: (id: number, description: string, formData?: FormData) =>
+    formData
+      ? apiClient.post(`/tasks/${id}/comments`, formData, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          transformRequest: (d) => d,
+          timeout: 60000,
+        })
+      : apiClient.post(`/tasks/${id}/comments`, { description }),
 
   // Notifications
   getNotifications: (params?: { page?: number; limit?: number }) => apiClient.get('/notifications', { params }),
@@ -323,19 +364,10 @@ export const api = {
   updateTicketStatus: (id: number, status: 'new' | 'open' | 'client_replied' | 'closed') =>
     apiClient.patch(`/workspace/tickets/${id}/status`, { status }),
 
-  // Platform Settings (Theme, Logo, App Title, Upload Doc Path, Web App URL, Background Login)
+  // Platform Settings & Admin Secrets
   getPlatformSettings: () => apiClient.get('/settings/platform'),
-  updatePlatformSettings: (data: {
-    default_theme_color?: string;
-    pwa_theme_color?: string;
-    app_title?: string;
-    footer_copyright_text?: string;
-    upload_doc_path?: string;
-    web_app_url?: string;
-    prevent_screenshot?: boolean;
-    show_logo_in_signin_page?: boolean;
-    show_background_image_in_signin_page?: boolean;
-  }) => apiClient.put('/settings/platform', data),
+  getAdminSecrets: () => apiClient.get('/settings/admin-secrets'),
+  updatePlatformSettings: (data: Record<string, any>) => apiClient.put('/settings/platform', data),
   updateUploadDocPath: (upload_doc_path: string) =>
     apiClient.put('/settings/upload-path', { upload_doc_path }),
   uploadLogo: (formData: FormData) =>

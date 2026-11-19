@@ -218,6 +218,14 @@ export const FilesScreen = () => {
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const fileAsset = result.assets[0];
+        const maxMb = settings.max_upload_size || 25;
+        if (fileAsset.size && fileAsset.size > maxMb * 1024 * 1024) {
+          Alert.alert(
+            'Ukuran Berkas Terlalu Besar',
+            `Ukuran berkas melebihi batas maksimal ${maxMb} MB yang ditetapkan oleh Admin.`
+          );
+          return;
+        }
         setIsUploading(true);
 
         const formData = new FormData();

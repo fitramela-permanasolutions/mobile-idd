@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, AppState, Alert } from 'react-native';
+import { View, Text, StyleSheet, AppState, Alert } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
 import * as SplashScreen from 'expo-splash-screen';
 import * as ScreenCapture from 'expo-screen-capture';
 import * as Haptics from 'expo-haptics';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/useAuthStore';
 import { usePlatformStore } from './src/store/usePlatformStore';
@@ -14,8 +16,11 @@ import { LoadingScreen } from './src/components/LoadingScreen';
 import { NotificationToast } from './src/components/NotificationToast';
 import {
   initSystemNotifications,
+  showLocalSystemNotification,
   subscribeNotificationResponse,
 } from './src/utils/systemNotifications';
+import { checkIsDeviceRooted } from './src/utils/deviceSecurity';
+import { pusherClient } from './src/utils/pusherClient';
 import { NotificationItem, RootStackParamList } from './src/types/index';
 
 // Keep native splash screen visible until cached settings and auth state are hydrated
@@ -24,10 +29,17 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 export default function App() {
-  const { isLoading: isAuthLoading, isAuthenticated, loadStoredAuth } = useAuthStore();
+  const {
+    isLoading: isAuthLoading,
+    isAuthenticated,
+    user,
+    loadStoredAuth,
+    forceLogoutLocal,
+  } = useAuthStore();
   const { hydrateCachedSettings, fetchPlatformSettings, settings } = usePlatformStore();
   const { fetchNotifications, reset: resetNotifications } = useNotificationStore();
   const [appIsReady, setAppIsReady] = useState(false);
+  const [isRootedDevice, setIsRootedDevice] = useState(false);
 
   // Enforce global anti-screenshot / screen-recording policy from Admin platform settings
   useEffect(() => {
@@ -54,7 +66,12 @@ export default function App() {
 
     async function prepareApp() {
       try {
-        await Promise.all([hydrateCachedSettings(), loadStoredAuth()]);
+        const [, , rooted] = await Promise.all([
+          hydrateCachedSettings(),
+          loadStoredAuth(),
+          checkIsDeviceRooted(),
+        ]);
+        if (isMounted) setIsRootedDevice(rooted);
         fetchPlatformSettings().catch(() => {});
       } finally {
         if (isMounted) {
@@ -93,13 +110,44 @@ export default function App() {
     });
 
     fetchNotifications(true);
-    const interval = setInterval(() => {
+    const interval = setInterval(async () => {
+      // Detect if a 401 (Force Logout / Session Expired) cleared auth_token
+      const storedToken = await AsyncStorage.getItem('auth_token');
+      if (!storedToken) {
+        forceLogoutLocal();
+        return;
+      }
       fetchNotifications(true);
     }, 12000);
+
+    // Connect to Pusher Channels using the exact same credentials & channel format as paas web portal
+    let unsubPusher: (() => void) | null = null;
+    if (user?.id && settings.enable_push_notification && settings.pusher_key) {
+      pusherClient.connect(settings.pusher_key, settings.pusher_cluster || 'ap1');
+      unsubPusher = pusherClient.subscribe(
+        `user_${user.id}_channel`,
+        'rise-pusher-event',
+        (data: any) => {
+          const fakeItem: NotificationItem = {
+            id: Number(data?.notification_id || Date.now()),
+            event: data?.type || 'pusher_event',
+            description: String(data?.message || data?.title || 'Ada notifikasi baru'),
+            created_at: new Date().toISOString(),
+            is_read: false,
+            project_id: data?.project_id ? Number(data.project_id) : null,
+            task_id: data?.task_id ? Number(data.task_id) : null,
+            creator: { id: 0, name: String(data?.title || 'PrimeTeam'), avatar: null },
+          };
+          showLocalSystemNotification(fakeItem).catch(() => {});
+          fetchNotifications(true);
+        }
+      );
+    }
 
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') {
         fetchNotifications(true);
+        fetchPlatformSettings().catch(() => {});
       }
     });
 
@@ -107,8 +155,19 @@ export default function App() {
       clearInterval(interval);
       subscription.remove();
       unsubscribeResponse();
+      if (unsubPusher) unsubPusher();
     };
-  }, [isAuthenticated, fetchNotifications, resetNotifications]);
+  }, [
+    isAuthenticated,
+    user?.id,
+    settings.enable_push_notification,
+    settings.pusher_key,
+    settings.pusher_cluster,
+    fetchNotifications,
+    fetchPlatformSettings,
+    resetNotifications,
+    forceLogoutLocal,
+  ]);
 
   const handlePressToast = useCallback((item: NotificationItem) => {
     if (!navigationRef.isReady()) return;
@@ -130,12 +189,25 @@ export default function App() {
     }
   }, [appIsReady]);
 
+  const isBlockedRooted = isRootedDevice && settings.allow_rooted_device === false;
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <View style={{ flex: 1 }} onLayout={onLayoutRootView}>
         {!appIsReady || isAuthLoading ? (
           <LoadingScreen message="Menyiapkan ruang kerja..." />
+        ) : isBlockedRooted ? (
+          <View style={appStyles.rootBlockContainer}>
+            <View style={appStyles.rootBlockIconWrap}>
+              <Ionicons name="shield-outline" size={56} color="#dc2626" />
+            </View>
+            <Text style={appStyles.rootBlockTitle}>Akses Keamanan Ditolak</Text>
+            <Text style={appStyles.rootBlockBody}>
+              Perangkat Anda terdeteksi dalam kondisi Root / Jailbreak. Sesuai kebijakan keamanan
+              Admin, aplikasi tidak dapat dijalankan pada perangkat yang telah dimodifikasi.
+            </Text>
+          </View>
         ) : (
           <NavigationContainer ref={navigationRef}>
             <RootNavigator />
@@ -148,3 +220,35 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+
+const appStyles = StyleSheet.create({
+  rootBlockContainer: {
+    flex: 1,
+    backgroundColor: '#fef2f2',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 28,
+  },
+  rootBlockIconWrap: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: '#fee2e2',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  rootBlockTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#991b1b',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  rootBlockBody: {
+    fontSize: 14,
+    color: '#7f1d1d',
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+});
