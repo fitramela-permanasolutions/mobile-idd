@@ -742,14 +742,17 @@ export const DirectChatScreen = () => {
               multiline
             />
 
-            {canSendTextOrFile ? (
+            {canSendTextOrFile || settings.enable_voice_note !== true ? (
               <TouchableOpacity
                 style={[
                   styles.sendBtn,
-                  { backgroundColor: primaryColor, opacity: sending ? 0.6 : 1 },
+                  {
+                    backgroundColor: primaryColor,
+                    opacity: sending || !canSendTextOrFile ? 0.5 : 1,
+                  },
                 ]}
                 onPress={handleSend}
-                disabled={sending}
+                disabled={sending || !canSendTextOrFile}
               >
                 {sending ? (
                   <ActivityIndicator size="small" color="#ffffff" />

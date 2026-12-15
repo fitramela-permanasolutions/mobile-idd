@@ -1216,6 +1216,23 @@ export const SettingsScreen = () => {
                   thumbColor={settings.enable_personal_chat === true ? primaryColor : '#f8fafc'}
                 />
               </View>
+              <View style={styles.modularRow}>
+                <Text style={styles.modularLabel}>Aktifkan Kirim Suara / Voice Note (enable_voice_note)</Text>
+                <Switch
+                  value={settings.enable_voice_note === true}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { enable_voice_note: val },
+                      'Kirim Suara (Voice Note)',
+                      val
+                        ? 'Tombol rekam pesan suara diaktifkan pada Chat Perorangan.'
+                        : 'Tombol rekam pesan suara disembunyikan dari Chat Perorangan.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.enable_voice_note === true ? primaryColor : '#f8fafc'}
+                />
+              </View>
             </Card>
 
             {/* 9. Kredensial Pusher Realtime & Google Sign-In */}

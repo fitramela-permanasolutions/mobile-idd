@@ -44,6 +44,7 @@ export interface PlatformSettings {
   show_attendance: boolean;
   enable_google_login: boolean;
   enable_personal_chat: boolean;
+  enable_voice_note: boolean;
   google_oauth_client_id: string;
   footer_copyright_text: string;
   default_theme_color: string;
@@ -110,6 +111,7 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   show_attendance: true,
   enable_google_login: true,
   enable_personal_chat: false,
+  enable_voice_note: false,
   google_oauth_client_id: '',
   footer_copyright_text: 'Medianusa Permana',
   default_theme_color: 'F2F2F2',
@@ -250,8 +252,9 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
         const merged = {
           ...DEFAULT_SETTINGS,
           ...normalized,
-          // Strictly require explicit true from backend so older backends keep Personal Chat safely hidden
+          // Strictly require explicit true from backend so older backends keep Personal Chat & Voice Note safely hidden
           enable_personal_chat: res.data.enable_personal_chat === true,
+          enable_voice_note: res.data.enable_voice_note === true,
         };
         set({ settings: merged, isLoading: false, isHydrated: true });
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
