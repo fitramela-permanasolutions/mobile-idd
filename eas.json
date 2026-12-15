@@ -24,7 +24,13 @@
       }
     }
   },
-  "submit": {
-    "production": {}
+    "submit": {
+    "production": {
+      "ios": {
+        "appleId": "melania.fitra@gmail.com",
+        "appleTeamId": "2XWT7U7YQB",
+        "ascAppId": "6841541512"
+      }
+    }
   }
 }

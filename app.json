@@ -21,14 +21,15 @@
       "barStyle": "dark-content",
       "backgroundColor": "#ffffff"
     },
-    "ios": {
+        "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.medianusapermana.primeteam",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "PrimeTeam requires location access to verify attendance clock-in coordinates.",
-        "NSCameraUsageDescription": "PrimeTeam requires camera access to take attendance selfie photos.",
+        "NSLocationWhenInUseUsageDescription": "PrimeTeam memerlukan akses lokasi untuk memverifikasi koordinat presensi masuk dan pulang.",
+        "NSCameraUsageDescription": "PrimeTeam memerlukan akses kamera untuk mengambil foto selfie presensi dan mengunggah dokumentasi proyek.",
+        "NSPhotoLibraryUsageDescription": "PrimeTeam memerlukan akses galeri foto untuk mengunggah gambar dan dokumen proyek.",
         "ITSAppUsesNonExemptEncryption": false
-      },
-      "bundleIdentifier": "com.fitramela.primeteammobile"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -47,7 +48,7 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.POST_NOTIFICATIONS"
       ],
-      "package": "com.fitramela.primeteammobile"
+      "package": "com.medianusapermana.primeteammobile"
     },
     "plugins": [
       "expo-document-picker",
