@@ -25,6 +25,7 @@ import { Button } from '../../components/Button';
 import { Badge } from '../../components/Badge';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePlatformStore } from '../../store/usePlatformStore';
+import { useMessageStore } from '../../store/useMessageStore';
 import {
   api,
   getCurrentBaseUrl,
@@ -42,6 +43,7 @@ export const SettingsScreen = () => {
   const { user, logout } = useAuthStore();
   const { settings, updateThemeColor, fetchPlatformSettings, setPlatformSettings } =
     usePlatformStore();
+  const { chatDisplayMode, setChatDisplayMode, isBackendAvailable } = useMessageStore();
 
   const isAdmin = isAdminOrSuperAdmin(user);
   const roleLabel = getUserRoleLabel(user);
@@ -524,6 +526,90 @@ export const SettingsScreen = () => {
             <Ionicons name="chevron-forward" size={20} color="#94a3b8" />
           </View>
         </Card>
+
+        {/* PER-USER PREFERENCE: Personal Chat Display Mode (only shown when Admin enables Personal Chat & backend supports it) */}
+        {settings.enable_personal_chat === true && isBackendAvailable && (
+          <Card style={styles.brandingCard}>
+            <View style={styles.pathHeaderRow}>
+              <Ionicons name="chatbubbles-outline" size={20} color={primaryColor} />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.subSectionTitle}>Tampilan Chat Perorangan</Text>
+                <Text style={styles.mediaItemDesc}>
+                  Pilih cara menampilkan akses Chat Perorangan (sinkron dengan Pesan PAAS).
+                </Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              <TouchableOpacity
+                style={[
+                  {
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: 10,
+                    borderWidth: 1.5,
+                    borderColor: chatDisplayMode === 'bubble' ? primaryColor : '#e2e8f0',
+                    backgroundColor: chatDisplayMode === 'bubble' ? `${primaryColor}15` : '#f8fafc',
+                    gap: 6,
+                  },
+                ]}
+                onPress={() => setChatDisplayMode('bubble')}
+              >
+                <Ionicons
+                  name="radio-button-on"
+                  size={16}
+                  color={chatDisplayMode === 'bubble' ? primaryColor : '#64748b'}
+                />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: chatDisplayMode === 'bubble' ? primaryColor : '#475569',
+                  }}
+                >
+                  Bubble Mengambang
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  {
+                    flex: 1,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderRadius: 10,
+                    borderWidth: 1.5,
+                    borderColor: chatDisplayMode === 'tab' ? primaryColor : '#e2e8f0',
+                    backgroundColor: chatDisplayMode === 'tab' ? `${primaryColor}15` : '#f8fafc',
+                    gap: 6,
+                  },
+                ]}
+                onPress={() => setChatDisplayMode('tab')}
+              >
+                <Ionicons
+                  name="albums-outline"
+                  size={16}
+                  color={chatDisplayMode === 'tab' ? primaryColor : '#64748b'}
+                />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '700',
+                    color: chatDisplayMode === 'tab' ? primaryColor : '#475569',
+                  }}
+                >
+                  Tab Bawah (Pesan)
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </Card>
+        )}
 
         {/* =====================================================================
             ADMIN / SUPERADMIN ONLY: TECHNICAL & PLATFORM SETTINGS (permana_settings)
@@ -1111,6 +1197,23 @@ export const SettingsScreen = () => {
                   }
                   trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
                   thumbColor={settings.enable_google_login !== false ? primaryColor : '#f8fafc'}
+                />
+              </View>
+              <View style={styles.modularRow}>
+                <Text style={styles.modularLabel}>Aktifkan Chat Perorangan PAAS (enable_personal_chat)</Text>
+                <Switch
+                  value={settings.enable_personal_chat === true}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { enable_personal_chat: val },
+                      'Chat Perorangan PAAS',
+                      val
+                        ? 'Chat Perorangan (Bubble/Tab) diaktifkan untuk seluruh pengguna.'
+                        : 'Chat Perorangan disembunyikan dari seluruh pengguna.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.enable_personal_chat === true ? primaryColor : '#f8fafc'}
                 />
               </View>
             </Card>

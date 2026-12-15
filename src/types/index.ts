@@ -328,6 +328,58 @@ export interface TicketItem {
   assigned_to_name: string;
 }
 
+export type ChatDisplayMode = 'bubble' | 'tab';
+
+export interface DirectMessageAttachment {
+  file_name: string;
+  original_name: string;
+  file_size: number;
+  file_id?: string | null;
+  service_type?: 'google' | 'local';
+  is_image: boolean;
+  is_audio?: boolean;
+  url: string;
+  thumbnail_url: string;
+  download_url: string;
+}
+
+export interface DirectRecipient {
+  id: number;
+  name: string;
+  email?: string;
+  job_title?: string;
+  user_type?: string;
+  avatar?: string | null;
+  is_online?: boolean;
+  last_online?: string | null;
+}
+
+export interface DirectConversation {
+  thread_id: number;
+  subject: string;
+  last_message: string;
+  last_message_at: string | null;
+  last_from_user_id: number;
+  unread_count: number;
+  has_attachments: boolean;
+  other_user: DirectRecipient;
+}
+
+export interface DirectMessageItem {
+  id: number;
+  thread_id: number;
+  from_user_id: number;
+  to_user_id: number;
+  sender_name: string;
+  sender_avatar?: string | null;
+  subject?: string;
+  message: string;
+  status: 'unread' | 'read';
+  is_mine: boolean;
+  attachments: DirectMessageAttachment[];
+  created_at: string | null;
+}
+
 // Navigation Param Lists
 export type RootStackParamList = {
   Auth: undefined;
@@ -338,6 +390,14 @@ export type RootStackParamList = {
   Notifications: undefined;
   Profile: undefined;
   WorkspaceHub: { initialTab?: 'google' | 'leaves' | 'events' | 'notes' | 'tickets' } | undefined;
+  MessagesList: undefined;
+  DirectChat: {
+    threadId?: number;
+    otherUserId?: number;
+    otherUserName: string;
+    otherUserAvatar?: string | null;
+    otherUserOnline?: boolean;
+  };
 };
 
 export type BottomTabParamList = {
@@ -345,6 +405,7 @@ export type BottomTabParamList = {
   ClockIn: undefined;
   Projects: undefined;
   Tasks: undefined;
+  Messages: undefined;
   Files: undefined;
   Settings: undefined;
 };

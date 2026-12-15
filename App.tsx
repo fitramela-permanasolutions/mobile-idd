@@ -12,8 +12,10 @@ import { RootNavigator } from './src/navigation/RootNavigator';
 import { useAuthStore } from './src/store/useAuthStore';
 import { usePlatformStore } from './src/store/usePlatformStore';
 import { useNotificationStore } from './src/store/useNotificationStore';
+import { useMessageStore } from './src/store/useMessageStore';
 import { LoadingScreen } from './src/components/LoadingScreen';
 import { NotificationToast } from './src/components/NotificationToast';
+import { FloatingChatBubble } from './src/components/FloatingChatBubble';
 import {
   initSystemNotifications,
   showLocalSystemNotification,
@@ -38,8 +40,17 @@ export default function App() {
   } = useAuthStore();
   const { hydrateCachedSettings, fetchPlatformSettings, settings } = usePlatformStore();
   const { fetchNotifications, reset: resetNotifications } = useNotificationStore();
+  const {
+    hydrateDisplayMode,
+    fetchConversations,
+    handleIncomingPusherDirectMessage,
+    chatDisplayMode,
+    isBackendAvailable,
+    reset: resetMessages,
+  } = useMessageStore();
   const [appIsReady, setAppIsReady] = useState(false);
   const [isRootedDevice, setIsRootedDevice] = useState(false);
+  const [currentRouteName, setCurrentRouteName] = useState<string>('');
 
   // Enforce global anti-screenshot / screen-recording policy from Admin platform settings
   useEffect(() => {
@@ -70,6 +81,7 @@ export default function App() {
           hydrateCachedSettings(),
           loadStoredAuth(),
           checkIsDeviceRooted(),
+          hydrateDisplayMode(),
         ]);
         if (isMounted) setIsRootedDevice(rooted);
         fetchPlatformSettings().catch(() => {});
@@ -90,6 +102,7 @@ export default function App() {
   useEffect(() => {
     if (!isAuthenticated) {
       resetNotifications();
+      resetMessages();
       return;
     }
 
@@ -97,7 +110,14 @@ export default function App() {
 
     const unsubscribeResponse = subscribeNotificationResponse((data) => {
       if (!navigationRef.isReady()) return;
-      if (data?.task_id) {
+      if (data?.thread_id) {
+        navigationRef.navigate('DirectChat', {
+          threadId: Number(data.thread_id),
+          otherUserId: data.other_user_id ? Number(data.other_user_id) : undefined,
+          otherUserName: String(data.other_user_name || 'Pesan'),
+          otherUserAvatar: data.other_user_avatar || null,
+        });
+      } else if (data?.task_id) {
         navigationRef.navigate('TaskDetail', { taskId: Number(data.task_id) });
       } else if (data?.project_id) {
         navigationRef.navigate('ProjectDetail', {
@@ -110,6 +130,10 @@ export default function App() {
     });
 
     fetchNotifications(true);
+    if (settings.enable_personal_chat === true) {
+      fetchConversations(true).catch(() => {});
+    }
+
     const interval = setInterval(async () => {
       // Detect if a 401 (Force Logout / Session Expired) cleared auth_token
       const storedToken = await AsyncStorage.getItem('auth_token');
@@ -118,6 +142,9 @@ export default function App() {
         return;
       }
       fetchNotifications(true);
+      if (settings.enable_personal_chat === true) {
+        fetchConversations(true).catch(() => {});
+      }
     }, 12000);
 
     // Connect to Pusher Channels using the exact same credentials & channel format as paas web portal
@@ -128,6 +155,10 @@ export default function App() {
         `user_${user.id}_channel`,
         'rise-pusher-event',
         (data: any) => {
+          const isDirectMsg = data?.type === 'direct_message' || Boolean(data?.thread_id);
+          if (isDirectMsg && settings.enable_personal_chat === true) {
+            handleIncomingPusherDirectMessage(data);
+          }
           const fakeItem: NotificationItem = {
             id: Number(data?.notification_id || Date.now()),
             event: data?.type || 'pusher_event',
@@ -138,7 +169,17 @@ export default function App() {
             task_id: data?.task_id ? Number(data.task_id) : null,
             creator: { id: 0, name: String(data?.title || 'PrimeTeam'), avatar: null },
           };
-          showLocalSystemNotification(fakeItem).catch(() => {});
+          showLocalSystemNotification(
+            fakeItem,
+            isDirectMsg
+              ? {
+                  thread_id: data?.thread_id ? Number(data.thread_id) : undefined,
+                  other_user_id: data?.from_user_id ? Number(data.from_user_id) : undefined,
+                  other_user_name: String(data?.title || 'Pesan').replace(/^Pesan Baru\s*•\s*/i, ''),
+                  type: 'direct_message',
+                }
+              : undefined
+          ).catch(() => {});
           fetchNotifications(true);
         }
       );
@@ -148,6 +189,9 @@ export default function App() {
       if (nextState === 'active') {
         fetchNotifications(true);
         fetchPlatformSettings().catch(() => {});
+        if (settings.enable_personal_chat === true) {
+          fetchConversations(true).catch(() => {});
+        }
       }
     });
 
@@ -161,11 +205,15 @@ export default function App() {
     isAuthenticated,
     user?.id,
     settings.enable_push_notification,
+    settings.enable_personal_chat,
     settings.pusher_key,
     settings.pusher_cluster,
     fetchNotifications,
+    fetchConversations,
+    handleIncomingPusherDirectMessage,
     fetchPlatformSettings,
     resetNotifications,
+    resetMessages,
     forceLogoutLocal,
   ]);
 
@@ -209,11 +257,36 @@ export default function App() {
             </Text>
           </View>
         ) : (
-          <NavigationContainer ref={navigationRef}>
+          <NavigationContainer
+            ref={navigationRef}
+            onReady={() => {
+              const r = navigationRef.getCurrentRoute();
+              if (r?.name) setCurrentRouteName(r.name);
+            }}
+            onStateChange={() => {
+              const r = navigationRef.getCurrentRoute();
+              if (r?.name) setCurrentRouteName(r.name);
+            }}
+          >
             <RootNavigator />
             {isAuthenticated && (
               <NotificationToast onPressNotification={handlePressToast} />
             )}
+            <FloatingChatBubble
+              visible={
+                isAuthenticated &&
+                settings.enable_personal_chat === true &&
+                isBackendAvailable &&
+                chatDisplayMode === 'bubble' &&
+                currentRouteName !== 'MessagesList' &&
+                currentRouteName !== 'DirectChat'
+              }
+              onPress={() => {
+                if (navigationRef.isReady()) {
+                  navigationRef.navigate('MessagesList');
+                }
+              }}
+            />
           </NavigationContainer>
         )}
       </View>

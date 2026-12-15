@@ -9,6 +9,8 @@ import { AttendanceHistoryScreen } from '../screens/attendance/AttendanceHistory
 import { NotificationsScreen } from '../screens/notifications/NotificationsScreen';
 import { ProfileScreen } from '../screens/settings/ProfileScreen';
 import { WorkspaceHubScreen } from '../screens/workspace/WorkspaceHubScreen';
+import { MessagesListScreen } from '../screens/messages/MessagesListScreen';
+import { DirectChatScreen } from '../screens/messages/DirectChatScreen';
 import { RootStackParamList } from '../types/index';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -29,6 +31,8 @@ export const RootNavigator = () => {
           <Stack.Screen name="Notifications" component={NotificationsScreen} />
           <Stack.Screen name="Profile" component={ProfileScreen} />
           <Stack.Screen name="WorkspaceHub" component={WorkspaceHubScreen} />
+          <Stack.Screen name="MessagesList" component={MessagesListScreen} />
+          <Stack.Screen name="DirectChat" component={DirectChatScreen} />
         </>
       )}
     </Stack.Navigator>

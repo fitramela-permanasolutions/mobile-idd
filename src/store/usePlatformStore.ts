@@ -43,6 +43,7 @@ export interface PlatformSettings {
   show_kanban: boolean;
   show_attendance: boolean;
   enable_google_login: boolean;
+  enable_personal_chat: boolean;
   google_oauth_client_id: string;
   footer_copyright_text: string;
   default_theme_color: string;
@@ -108,6 +109,7 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   show_kanban: true,
   show_attendance: true,
   enable_google_login: true,
+  enable_personal_chat: false,
   google_oauth_client_id: '',
   footer_copyright_text: 'Medianusa Permana',
   default_theme_color: 'F2F2F2',
@@ -245,7 +247,12 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
       const res: any = await api.getPlatformSettings();
       if (res?.data) {
         const normalized = await normalizeMediaUrls(res.data);
-        const merged = { ...DEFAULT_SETTINGS, ...normalized };
+        const merged = {
+          ...DEFAULT_SETTINGS,
+          ...normalized,
+          // Strictly require explicit true from backend so older backends keep Personal Chat safely hidden
+          enable_personal_chat: res.data.enable_personal_chat === true,
+        };
         set({ settings: merged, isLoading: false, isHydrated: true });
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         return;

@@ -401,6 +401,30 @@ export const api = {
       transformRequest: (data) => data,
       timeout: 60000,
     }),
+
+  // Personal Direct Messages (1-on-1 synced with PAAS permana_messages)
+  getDirectConversations: (limit = 40) =>
+    apiClient.get('/messages', { params: { limit } }),
+  getDirectUnreadCount: () => apiClient.get('/messages/unread-count'),
+  getDirectRecipients: (search?: string) =>
+    apiClient.get('/messages/recipients', { params: search ? { search } : undefined }),
+  getDirectOnlineUsers: () => apiClient.get('/messages/online-users'),
+  getDirectThread: (threadId: number, limit = 80) =>
+    apiClient.get(`/messages/${threadId}`, { params: { limit } }),
+  sendDirectMessage: (formData: FormData) =>
+    apiClient.post('/messages', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: (data) => data,
+      timeout: 60000,
+    }),
+  replyDirectMessage: (threadId: number, formData: FormData) =>
+    apiClient.post(`/messages/${threadId}/reply`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      transformRequest: (data) => data,
+      timeout: 60000,
+    }),
+  markDirectThreadRead: (threadId: number) =>
+    apiClient.patch(`/messages/${threadId}/read`),
 };
 
 export default api;

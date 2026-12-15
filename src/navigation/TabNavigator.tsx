@@ -8,17 +8,22 @@ import { ProjectsScreen } from '../screens/projects/ProjectsScreen';
 import { TasksScreen } from '../screens/tasks/TasksScreen';
 import { FilesScreen } from '../screens/files/FilesScreen';
 import { SettingsScreen } from '../screens/settings/SettingsScreen';
+import { MessagesListScreen } from '../screens/messages/MessagesListScreen';
 import { BottomTabParamList } from '../types/index';
 import { usePlatformStore, getProjectLabels } from '../store/usePlatformStore';
+import { useMessageStore } from '../store/useMessageStore';
 
 const Tab = createBottomTabNavigator<BottomTabParamList>();
 
 export const TabNavigator = () => {
   const settings = usePlatformStore((s) => s.settings);
+  const { chatDisplayMode, totalUnread, isBackendAvailable } = useMessageStore();
   const primaryColor = settings.primary_color || '#00628d';
   const projectLabels = getProjectLabels(settings);
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 8);
+  const showMessagesTab =
+    settings.enable_personal_chat === true && isBackendAvailable && chatDisplayMode === 'tab';
 
   return (
     <Tab.Navigator
@@ -53,6 +58,9 @@ export const TabNavigator = () => {
               break;
             case 'Tasks':
               iconName = focused ? 'checkbox' : 'checkbox-outline';
+              break;
+            case 'Messages':
+              iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
               break;
             case 'Files':
               iconName = focused ? 'folder' : 'folder-outline';
@@ -90,6 +98,16 @@ export const TabNavigator = () => {
         component={TasksScreen}
         options={{ tabBarLabel: 'Tugas' }}
       />
+      {showMessagesTab && (
+        <Tab.Screen
+          name="Messages"
+          component={MessagesListScreen}
+          options={{
+            tabBarLabel: 'Pesan',
+            tabBarBadge: totalUnread > 0 ? (totalUnread > 99 ? '99+' : totalUnread) : undefined,
+          }}
+        />
+      )}
       <Tab.Screen
         name="Files"
         component={FilesScreen}

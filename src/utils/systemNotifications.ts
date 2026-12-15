@@ -57,7 +57,10 @@ export async function initSystemNotifications(): Promise<void> {
   }
 }
 
-export async function showLocalSystemNotification(item: NotificationItem): Promise<void> {
+export async function showLocalSystemNotification(
+  item: NotificationItem,
+  extraData?: Record<string, any>
+): Promise<void> {
   const Notifications = getNotificationsModule();
   if (!Notifications) return;
 
@@ -83,6 +86,7 @@ export async function showLocalSystemNotification(item: NotificationItem): Promi
           task_id: item.task_id || null,
           project_id: item.project_id || null,
           project_title: item.project_title || null,
+          ...(extraData || {}),
         },
       },
       trigger: null,
