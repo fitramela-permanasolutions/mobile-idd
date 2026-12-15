@@ -28,12 +28,24 @@ import {
   getDefaultBaseUrl,
 } from '../../api/client';
 import { getFriendlyErrorMessage, isDebugMode } from '../../utils/errorHandler';
+import {
+  BiometricCapabilities,
+  getBiometricCapabilities,
+  authenticateWithBiometric,
+  getBiometricCredentials,
+  hasSavedBiometricCredentials,
+  saveBiometricCredentials,
+  clearBiometricCredentials,
+} from '../../utils/biometricAuth';
 import { Ionicons } from '@expo/vector-icons';
 
 export const LoginScreen = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isBiometricLoading, setIsBiometricLoading] = useState(false);
+  const [biometricCaps, setBiometricCaps] = useState<BiometricCapabilities | null>(null);
+  const [hasBiometricCreds, setHasBiometricCreds] = useState(false);
   const { login, googleLogin, isLoading, error, setError, clearError } = useAuthStore();
   const { settings, fetchPlatformSettings } = usePlatformStore();
 
@@ -56,6 +68,12 @@ export const LoginScreen = () => {
       setActiveApiUrl(url);
       setServerUrlInput(url);
     });
+    Promise.all([getBiometricCapabilities(), hasSavedBiometricCredentials()])
+      .then(([caps, saved]) => {
+        setBiometricCaps(caps);
+        setHasBiometricCreds(saved);
+      })
+      .catch(() => {});
   }, [fetchPlatformSettings]);
 
   const handleTestServerUrl = async () => {
@@ -122,7 +140,64 @@ export const LoginScreen = () => {
       setError('Kata sandi tidak boleh kosong.');
       return;
     }
-    await login(trimmedEmail, password);
+    const success = await login(trimmedEmail, password);
+    if (success && settings.enable_biometric_login === true && biometricCaps?.available) {
+      if (hasBiometricCreds) {
+        // Keep stored encrypted credentials updated for the signed-in account
+        saveBiometricCredentials(trimmedEmail, password).catch(() => {});
+      } else {
+        const bioLabel = biometricCaps.label;
+        Alert.alert(
+          `Aktifkan ${bioLabel}?`,
+          `Simpan kredensial terenkripsi di perangkat ini agar login berikutnya cukup menggunakan ${bioLabel}.`,
+          [
+            { text: 'Nanti Saja', style: 'cancel' },
+            {
+              text: 'Aktifkan',
+              onPress: () => {
+                saveBiometricCredentials(trimmedEmail, password).catch(() => {});
+              },
+            },
+          ]
+        );
+      }
+    }
+  };
+
+  const handleBiometricLogin = async () => {
+    clearError();
+    if (!biometricCaps?.available) return;
+    setIsBiometricLoading(true);
+    try {
+      const verified = await authenticateWithBiometric(
+        `Masuk ke ${settings.app_title} dengan ${biometricCaps.label}`
+      );
+      if (!verified) return;
+
+      const creds = await getBiometricCredentials();
+      if (!creds) {
+        setHasBiometricCreds(false);
+        setError(
+          `Data ${biometricCaps.label} belum tersimpan. Silakan masuk sekali dengan email & kata sandi terlebih dahulu.`
+        );
+        return;
+      }
+
+      const ok = await login(creds.email, creds.password);
+      if (!ok) {
+        await clearBiometricCredentials();
+        setHasBiometricCreds(false);
+        setError(
+          `Kata sandi akun mungkin telah berubah. Silakan masuk kembali dengan email & kata sandi untuk memperbarui ${biometricCaps.label}.`
+        );
+      }
+    } catch (err: any) {
+      setError(
+        getFriendlyErrorMessage(err, `Gagal memverifikasi ${biometricCaps.label}. Silakan coba lagi.`)
+      );
+    } finally {
+      setIsBiometricLoading(false);
+    }
   };
 
   const handleGoogleSignIn = async () => {
@@ -269,6 +344,36 @@ export const LoginScreen = () => {
               size="large"
               style={{ backgroundColor: primaryColor }}
             />
+
+            {settings.enable_biometric_login === true &&
+              biometricCaps?.available &&
+              hasBiometricCreds && (
+                <TouchableOpacity
+                  style={[
+                    styles.googleSignInBtn,
+                    {
+                      marginTop: 12,
+                      borderColor: `${primaryColor}55`,
+                      backgroundColor: `${primaryColor}0d`,
+                    },
+                  ]}
+                  onPress={handleBiometricLogin}
+                  disabled={isLoading || isBiometricLoading}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    name={biometricCaps.iconName}
+                    size={20}
+                    color={primaryColor}
+                    style={{ marginRight: 10 }}
+                  />
+                  <Text style={[styles.googleSignInText, { color: primaryColor }]}>
+                    {isBiometricLoading
+                      ? `Memverifikasi ${biometricCaps.label}...`
+                      : `Masuk dengan ${biometricCaps.label}`}
+                  </Text>
+                </TouchableOpacity>
+              )}
 
             {settings.enable_google_login !== false && (
               <>

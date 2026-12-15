@@ -3,7 +3,7 @@
     "name": "PrimeTeam",
     "slug": "primeteam-mobile",
     "scheme": "primeteam",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -29,6 +29,7 @@
         "NSCameraUsageDescription": "PrimeTeam memerlukan akses kamera untuk mengambil foto selfie presensi dan mengunggah dokumentasi proyek.",
         "NSPhotoLibraryUsageDescription": "PrimeTeam memerlukan akses galeri foto untuk mengunggah gambar dan dokumen proyek.",
         "NSMicrophoneUsageDescription": "PrimeTeam memerlukan akses mikrofon untuk merekam dan mengirim pesan suara (voice note) dalam chat.",
+        "NSFaceIDUsageDescription": "PrimeTeam menggunakan Face ID untuk mempercepat dan mengamankan proses login akun Anda.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -47,7 +48,9 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
       ],
       "package": "com.medianusapermana.primeteammobile"
     },
@@ -56,6 +59,13 @@
       "expo-web-browser",
       "expo-splash-screen",
       "expo-notifications",
+      "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Izinkan PrimeTeam menggunakan Face ID untuk login cepat dan aman."
+        }
+      ],
       [
         "expo-location",
         {

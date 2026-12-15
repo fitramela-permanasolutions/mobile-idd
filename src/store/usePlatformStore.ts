@@ -45,6 +45,7 @@ export interface PlatformSettings {
   enable_google_login: boolean;
   enable_personal_chat: boolean;
   enable_voice_note: boolean;
+  enable_biometric_login: boolean;
   google_oauth_client_id: string;
   footer_copyright_text: string;
   default_theme_color: string;
@@ -112,6 +113,7 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   enable_google_login: true,
   enable_personal_chat: false,
   enable_voice_note: false,
+  enable_biometric_login: false,
   google_oauth_client_id: '',
   footer_copyright_text: 'Medianusa Permana',
   default_theme_color: 'F2F2F2',
@@ -197,7 +199,16 @@ async function normalizeMediaUrls(
 
   const resolveUrl = (url: string | null | undefined): string | null | undefined => {
     if (!url || typeof url !== 'string') return url;
-    if (/^https?:\/\//i.test(url)) return url;
+    if (/^https?:\/\//i.test(url)) {
+      // Defense-in-depth for iOS ATS: upgrade http:// to https:// when serverRoot uses https://
+      if (serverRoot.startsWith('https://') && url.startsWith('http://')) {
+        const rootHost = serverRoot.replace(/^https:\/\//i, '').split('/')[0];
+        if (rootHost && url.startsWith(`http://${rootHost}/`)) {
+          return url.replace(/^http:\/\//i, 'https://');
+        }
+      }
+      return url;
+    }
     const cleanPath = url.startsWith('/') ? url : `/${url}`;
     return `${serverRoot}${cleanPath}`;
   };
@@ -252,9 +263,10 @@ export const usePlatformStore = create<PlatformState>((set, get) => ({
         const merged = {
           ...DEFAULT_SETTINGS,
           ...normalized,
-          // Strictly require explicit true from backend so older backends keep Personal Chat & Voice Note safely hidden
+          // Strictly require explicit true from backend so older backends keep Personal Chat, Voice Note & Biometric safely hidden
           enable_personal_chat: res.data.enable_personal_chat === true,
           enable_voice_note: res.data.enable_voice_note === true,
+          enable_biometric_login: res.data.enable_biometric_login === true,
         };
         set({ settings: merged, isLoading: false, isHydrated: true });
         await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(merged));

@@ -37,6 +37,12 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { isAdminOrSuperAdmin, getUserRoleLabel } from '../../utils/rbac';
+import {
+  BiometricCapabilities,
+  getBiometricCapabilities,
+  hasSavedBiometricCredentials,
+  clearBiometricCredentials,
+} from '../../utils/biometricAuth';
 
 export const SettingsScreen = () => {
   const navigation = useNavigation<any>();
@@ -44,6 +50,17 @@ export const SettingsScreen = () => {
   const { settings, updateThemeColor, fetchPlatformSettings, setPlatformSettings } =
     usePlatformStore();
   const { chatDisplayMode, setChatDisplayMode, isBackendAvailable } = useMessageStore();
+  const [biometricCaps, setBiometricCaps] = useState<BiometricCapabilities | null>(null);
+  const [hasBiometricCreds, setHasBiometricCreds] = useState(false);
+
+  useEffect(() => {
+    Promise.all([getBiometricCapabilities(), hasSavedBiometricCredentials()])
+      .then(([caps, saved]) => {
+        setBiometricCaps(caps);
+        setHasBiometricCreds(saved);
+      })
+      .catch(() => {});
+  }, []);
 
   const isAdmin = isAdminOrSuperAdmin(user);
   const roleLabel = getUserRoleLabel(user);
@@ -608,6 +625,63 @@ export const SettingsScreen = () => {
                 </Text>
               </TouchableOpacity>
             </View>
+          </Card>
+        )}
+
+        {/* PER-USER BIOMETRIC STATUS: Face ID (iOS) / Touch ID (Android) */}
+        {settings.enable_biometric_login === true && biometricCaps?.available && (
+          <Card style={styles.brandingCard}>
+            <View style={styles.pathHeaderRow}>
+              <Ionicons name={biometricCaps.iconName} size={20} color={primaryColor} />
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={styles.subSectionTitle}>
+                  Login Biometrik ({biometricCaps.label})
+                </Text>
+                <Text style={styles.mediaItemDesc}>
+                  {hasBiometricCreds
+                    ? `Aktif di perangkat ini. Anda bisa masuk menggunakan ${biometricCaps.label} di halaman Login.`
+                    : `Belum aktif. Keluar lalu masuk kembali dengan email & kata sandi untuk mengaktifkan ${biometricCaps.label}.`}
+                </Text>
+              </View>
+              <Badge
+                label={hasBiometricCreds ? 'Aktif' : 'Belum Aktif'}
+                color={hasBiometricCreds ? '#16a34a' : '#64748b'}
+              />
+            </View>
+            {hasBiometricCreds && (
+              <TouchableOpacity
+                style={{
+                  marginTop: 10,
+                  paddingVertical: 9,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: '#fecaca',
+                  backgroundColor: '#fef2f2',
+                  alignItems: 'center',
+                }}
+                onPress={() => {
+                  Alert.alert(
+                    `Nonaktifkan ${biometricCaps.label}?`,
+                    `Kredensial ${biometricCaps.label} yang tersimpan di perangkat ini akan dihapus.`,
+                    [
+                      { text: 'Batal', style: 'cancel' },
+                      {
+                        text: 'Hapus',
+                        style: 'destructive',
+                        onPress: async () => {
+                          await clearBiometricCredentials();
+                          setHasBiometricCreds(false);
+                        },
+                      },
+                    ]
+                  );
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#dc2626' }}>
+                  Nonaktifkan &amp; Hapus Kredensial {biometricCaps.label}
+                </Text>
+              </TouchableOpacity>
+            )}
           </Card>
         )}
 
@@ -1231,6 +1305,25 @@ export const SettingsScreen = () => {
                   }
                   trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
                   thumbColor={settings.enable_voice_note === true ? primaryColor : '#f8fafc'}
+                />
+              </View>
+              <View style={styles.modularRow}>
+                <Text style={styles.modularLabel}>
+                  Aktifkan Login Biometrik Face ID / Touch ID (enable_biometric_login)
+                </Text>
+                <Switch
+                  value={settings.enable_biometric_login === true}
+                  onValueChange={(val) =>
+                    handleQuickSettingToggle(
+                      { enable_biometric_login: val },
+                      'Login Biometrik',
+                      val
+                        ? 'Login Biometrik (Face ID iOS / Sidik Jari Android) diaktifkan.'
+                        : 'Login Biometrik disembunyikan dari seluruh pengguna.'
+                    )
+                  }
+                  trackColor={{ false: '#cbd5e1', true: `${primaryColor}88` }}
+                  thumbColor={settings.enable_biometric_login === true ? primaryColor : '#f8fafc'}
                 />
               </View>
             </Card>
