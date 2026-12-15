@@ -131,18 +131,50 @@ export async function authenticateWithBiometric(promptMessage?: string): Promise
     const caps = await getBiometricCapabilities();
     if (!caps.available) return false;
 
-    const result = await LocalAuth.authenticateAsync({
-      promptMessage:
-        promptMessage ||
-        (Platform.OS === 'ios'
-          ? `Masuk ke PrimeTeam dengan ${caps.label}`
-          : 'Verifikasi Sidik Jari (Touch ID) untuk masuk'),
+    const primaryPrompt =
+      promptMessage ||
+      (Platform.OS === 'ios'
+        ? `Masuk ke PrimeTeam dengan ${caps.label}`
+        : 'Verifikasi Sidik Jari (Touch ID) untuk masuk');
+
+    // Stage 1: Strictly try Biometric FIRST (iOS Face ID via LAPolicyDeviceOwnerAuthenticationWithBiometrics;
+    // Android Class 3 Strong Fingerprint/Touch ID via biometricsSecurityLevel: 'strong')
+    const bioResult = await LocalAuth.authenticateAsync({
+      promptMessage: primaryPrompt,
+      promptSubtitle:
+        Platform.OS === 'android'
+          ? 'Tempelkan jari pada sensor sidik jari Anda'
+          : undefined,
       cancelLabel: 'Batal',
-      fallbackLabel: 'Gunakan Kata Sandi',
-      disableDeviceFallback: false,
+      fallbackLabel: 'Gunakan PIN',
+      disableDeviceFallback: true,
+      biometricsSecurityLevel: 'strong',
+      requireConfirmation: false,
     });
 
-    return Boolean(result?.success);
+    if (bioResult?.success) {
+      return true;
+    }
+
+    const errCode = (bioResult as any)?.error as string | undefined;
+    // If user explicitly cancelled, do NOT prompt for PIN
+    if (errCode === 'user_cancel' || errCode === 'system_cancel' || errCode === 'app_cancel') {
+      return false;
+    }
+
+    // Stage 2: Fallback to Device PIN / Passcode ONLY if Biometric failed, locked out,
+    // user tapped "Gunakan PIN" (user_fallback), or missing_usage_description (Expo Go iOS)
+    const pinResult = await LocalAuth.authenticateAsync({
+      promptMessage:
+        Platform.OS === 'ios'
+          ? 'Masukkan Passcode / PIN iPhone untuk masuk'
+          : 'Masukkan PIN / Pola perangkat untuk masuk',
+      cancelLabel: 'Batal',
+      disableDeviceFallback: false,
+      biometricsSecurityLevel: 'weak',
+    });
+
+    return Boolean(pinResult?.success);
   } catch {
     return false;
   }
