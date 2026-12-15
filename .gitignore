@@ -1,6 +1,9 @@
 node_modules/
 .expo/
 dist/
+.env
+.env.local
+!.env.example
 npm-debug.*
 *.jks
 *.p8
