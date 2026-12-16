@@ -621,7 +621,7 @@ export const ProjectDetailScreen = () => {
                   onPress={() => setOnlyMyTasks(false)}
                 >
                   <Text style={[styles.filterPillText, !onlyMyTasks && { color: '#ffffff' }]}>
-                    Semua Tugas
+                    Semua {projectLabels.taskSingular}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -632,7 +632,7 @@ export const ProjectDetailScreen = () => {
                   onPress={() => setOnlyMyTasks(true)}
                 >
                   <Text style={[styles.filterPillText, onlyMyTasks && { color: '#ffffff' }]}>
-                    Tugas Saya
+                    {projectLabels.taskSingular} Saya
                   </Text>
                 </TouchableOpacity>
               </View>

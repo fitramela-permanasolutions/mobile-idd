@@ -33,7 +33,7 @@ export interface PlatformSettings {
   cloudflare_turnstile_site_key: string;
   allow_rooted_device: boolean;
   mobile_session_timeout_hours: number;
-  project_terminology: 'project' | 'department';
+  project_terminology: 'project' | 'department' | 'bidang';
   enable_push_notification: boolean;
   enable_chat_via_pusher: boolean;
   pusher_key: string;
@@ -222,11 +222,25 @@ async function normalizeMediaUrls(
 }
 
 export function getProjectLabels(settings?: Partial<PlatformSettings> | null) {
-  const isDept = settings?.project_terminology === 'department';
+  const mode = settings?.project_terminology;
+  if (mode === 'bidang') {
+    return {
+      singular: 'Bidang',
+      plural: 'Bidang',
+      lower: 'bidang',
+      taskSingular: 'Bagian',
+      taskPlural: 'Bagian',
+      taskLower: 'bagian',
+    };
+  }
+  const isDept = mode === 'department';
   return {
     singular: isDept ? 'Departemen' : 'Project',
     plural: isDept ? 'Departemen' : 'Projects',
     lower: isDept ? 'departemen' : 'project',
+    taskSingular: 'Tugas',
+    taskPlural: 'Tugas',
+    taskLower: 'tugas',
   };
 }
 

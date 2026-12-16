@@ -96,7 +96,7 @@ export const TabNavigator = () => {
       <Tab.Screen
         name="Tasks"
         component={TasksScreen}
-        options={{ tabBarLabel: 'Tugas' }}
+        options={{ tabBarLabel: projectLabels.taskSingular }}
       />
       {showMessagesTab && (
         <Tab.Screen

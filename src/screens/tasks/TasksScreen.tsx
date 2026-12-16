@@ -21,12 +21,13 @@ import { Task, TaskStatus } from '../../types/index';
 import { formatDate } from '../../utils/formatDate';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { usePlatformStore } from '../../store/usePlatformStore';
+import { usePlatformStore, getProjectLabels } from '../../store/usePlatformStore';
 
 export const TasksScreen = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
   const { settings } = usePlatformStore();
+  const projectLabels = getProjectLabels(settings);
   const primaryColor = settings.primary_color || '#00628d';
   const [tasks, setTasks] = useState<Task[]>([]);
   const [statuses, setStatuses] = useState<TaskStatus[]>([]);
@@ -101,8 +102,8 @@ export const TasksScreen = () => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <Header
-        title="Tugas & Aktivitas"
-        subtitle="Manajemen Task Terintegrasi"
+        title={`${projectLabels.taskSingular} & Aktivitas`}
+        subtitle={`Manajemen ${projectLabels.taskSingular} Terintegrasi`}
         rightAction={
           settings.show_kanban !== false
             ? {
@@ -178,7 +179,7 @@ export const TasksScreen = () => {
               onlyMyTasks && { color: primaryColor },
             ]}
           >
-            {onlyMyTasks ? 'Tugas Saya' : 'Semua Tim'}
+            {onlyMyTasks ? `${projectLabels.taskSingular} Saya` : 'Semua Tim'}
           </Text>
         </TouchableOpacity>
       </View>

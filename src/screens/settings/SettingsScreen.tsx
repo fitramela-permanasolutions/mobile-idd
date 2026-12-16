@@ -1156,30 +1156,32 @@ export const SettingsScreen = () => {
               <Text style={[styles.mediaItemDesc, { marginBottom: 10 }]}>
                 Pilih istilah tampilan modul utama dan aktifkan/nonaktifkan fitur pada aplikasi mobile.
               </Text>
-              <View style={styles.termRow}>
+              <View style={[styles.termRow, { flexWrap: 'wrap' }]}>
                 <TouchableOpacity
                   style={[
                     styles.termBtn,
-                    settings.project_terminology !== 'department' && {
-                      backgroundColor: primaryColor,
-                      borderColor: primaryColor,
-                    },
+                    settings.project_terminology !== 'department' &&
+                      settings.project_terminology !== 'bidang' && {
+                        backgroundColor: primaryColor,
+                        borderColor: primaryColor,
+                      },
                   ]}
                   onPress={() =>
                     handleQuickSettingToggle(
                       { project_terminology: 'project' },
                       'Mode Istilah',
-                      'Tampilan modul diubah menjadi Project (Regular).'
+                      'Tampilan modul diubah menjadi Project / Tugas.'
                     )
                   }
                 >
                   <Text
                     style={[
                       styles.termBtnText,
-                      settings.project_terminology !== 'department' && { color: '#ffffff' },
+                      settings.project_terminology !== 'department' &&
+                        settings.project_terminology !== 'bidang' && { color: '#ffffff' },
                     ]}
                   >
-                    Project (Regular)
+                    Project / Tugas
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -1194,7 +1196,7 @@ export const SettingsScreen = () => {
                     handleQuickSettingToggle(
                       { project_terminology: 'department' },
                       'Mode Istilah',
-                      'Tampilan modul diubah menjadi Departemen (Department).'
+                      'Tampilan modul diubah menjadi Departemen / Tugas.'
                     )
                   }
                 >
@@ -1204,7 +1206,32 @@ export const SettingsScreen = () => {
                       settings.project_terminology === 'department' && { color: '#ffffff' },
                     ]}
                   >
-                    Departemen (Department)
+                    Departemen
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.termBtn,
+                    settings.project_terminology === 'bidang' && {
+                      backgroundColor: primaryColor,
+                      borderColor: primaryColor,
+                    },
+                  ]}
+                  onPress={() =>
+                    handleQuickSettingToggle(
+                      { project_terminology: 'bidang' },
+                      'Mode Istilah',
+                      'Tampilan modul diubah menjadi Bidang & Bagian.'
+                    )
+                  }
+                >
+                  <Text
+                    style={[
+                      styles.termBtnText,
+                      settings.project_terminology === 'bidang' && { color: '#ffffff' },
+                    ]}
+                  >
+                    Bidang / Bagian
                   </Text>
                 </TouchableOpacity>
               </View>
