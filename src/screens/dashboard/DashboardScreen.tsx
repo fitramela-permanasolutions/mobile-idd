@@ -9,6 +9,9 @@ import {
   Image,
   Animated,
   Linking,
+  Modal,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -21,10 +24,15 @@ import { Card } from '../../components/Card';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
 import { api } from '../../api/client';
-import { Project, Task } from '../../types/index';
+import { Project, Task, ExecutiveDashboardData, AgendaDecisionItem } from '../../types/index';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { formatTime, formatDate } from '../../utils/formatDate';
-import { getUserRoleLabel } from '../../utils/rbac';
+import {
+  getUserRoleLabel,
+  canViewExecutiveDashboard,
+  canManageUsersOrRoles,
+  canManageAgendaDecisions,
+} from '../../utils/rbac';
 
 export const DashboardScreen = () => {
   const navigation = useNavigation<any>();
@@ -55,6 +63,20 @@ export const DashboardScreen = () => {
   const [iconError, setIconError] = useState(false);
   const bellScale = useRef(new Animated.Value(1)).current;
 
+  // IDD Executive Dashboard & Riwayat Agenda & Keputusan
+  const [execDashboard, setExecDashboard] = useState<ExecutiveDashboardData | null>(null);
+  const [agendas, setAgendas] = useState<AgendaDecisionItem[]>([]);
+  const [expandedBidangId, setExpandedBidangId] = useState<number | null>(null);
+  const [showAgendaModal, setShowAgendaModal] = useState(false);
+  const [agendaDate, setAgendaDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [agendaTitle, setAgendaTitle] = useState('');
+  const [decisionSummary, setDecisionSummary] = useState('');
+  const [savingAgenda, setSavingAgenda] = useState(false);
+
+  const showExecSection = canViewExecutiveDashboard(user);
+  const showUserRoleShortcut = canManageUsersOrRoles(user);
+  const canAddAgenda = canManageAgendaDecisions(user);
+
   useEffect(() => {
     if (unreadNotifications <= 0) {
       bellScale.setValue(1);
@@ -83,11 +105,13 @@ export const DashboardScreen = () => {
     try {
       await Promise.allSettled([checkStatus(), fetchPlatformSettings(), fetchNotifications(true)]);
 
-      const [projectsRes, tasksRes, annRes, sumRes] = await Promise.allSettled([
+      const [projectsRes, tasksRes, annRes, sumRes, execRes, agendaRes] = await Promise.allSettled([
         api.getProjects({ status: 'open', onlyMyProjects: true }),
         api.getTasks({ onlyMyTasks: true, activeOnly: true }),
         api.getBannersAndAnnouncements(),
         api.getDashboardSummary(),
+        showExecSection ? api.getExecutiveDashboard() : Promise.resolve(null),
+        api.getAgendaDecisions(10),
       ]);
 
       if (projectsRes.status === 'fulfilled' && (projectsRes.value as any)?.data) {
@@ -103,10 +127,58 @@ export const DashboardScreen = () => {
       if (sumRes.status === 'fulfilled' && (sumRes.value as any)?.data) {
         setSummary((sumRes.value as any).data);
       }
+      if (execRes.status === 'fulfilled' && (execRes.value as any)?.data) {
+        setExecDashboard((execRes.value as any).data);
+      }
+      if (agendaRes.status === 'fulfilled' && Array.isArray((agendaRes.value as any)?.data)) {
+        setAgendas((agendaRes.value as any).data);
+      }
     } catch {
       // Continue with available state
     }
-  }, [checkStatus, fetchPlatformSettings, fetchNotifications, user?.id]);
+  }, [checkStatus, fetchPlatformSettings, fetchNotifications, user?.id, showExecSection]);
+
+  const handleSaveAgenda = async () => {
+    if (!agendaTitle.trim() || !decisionSummary.trim()) {
+      Alert.alert('Validasi', 'Judul agenda dan ringkasan keputusan wajib diisi.');
+      return;
+    }
+    setSavingAgenda(true);
+    try {
+      await api.createAgendaDecision({
+        agenda_date: agendaDate.trim() || new Date().toISOString().slice(0, 10),
+        title: agendaTitle.trim(),
+        decision_text: decisionSummary.trim(),
+        status: 'decided',
+      });
+      setAgendaTitle('');
+      setDecisionSummary('');
+      setShowAgendaModal(false);
+      await loadDashboardData();
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.response?.data?.message || 'Tidak dapat menyimpan agenda.');
+    } finally {
+      setSavingAgenda(false);
+    }
+  };
+
+  const handleDeleteAgenda = (item: AgendaDecisionItem) => {
+    Alert.alert('Hapus Agenda', `Hapus "${item.title}"?`, [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteAgendaDecision(item.id);
+            await loadDashboardData();
+          } catch {
+            // ignore
+          }
+        },
+      },
+    ]);
+  };
 
   useEffect(() => {
     loadDashboardData();
@@ -288,6 +360,293 @@ export const DashboardScreen = () => {
           />
         </View>
 
+        {/* IDD 2027 KPI Banding Historis & Target Capaian (View-Only Pimpinan / Preview Admin) */}
+        {execDashboard && (execDashboard.kpi_cards?.length || 0) > 0 && (
+          <View style={{ marginBottom: 14 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f2a4a', marginBottom: 8 }}>
+              Banding Historis IDD {execDashboard.baseline_year || 2025}
+            </Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+              {(execDashboard.kpi_cards || []).map((kpi) => (
+                <View
+                  key={kpi.id}
+                  style={{
+                    backgroundColor: '#ffffff',
+                    borderRadius: 12,
+                    padding: 12,
+                    minWidth: 138,
+                    borderTopWidth: 3,
+                    borderTopColor: '#0d7a6f',
+                    borderWidth: 1,
+                    borderColor: '#e2e8f0',
+                  }}
+                >
+                  <Text style={{ fontSize: 20, fontWeight: '800', color: '#0f172a' }}>
+                    {kpi.value_display}
+                  </Text>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#0d7a6f', marginTop: 2 }}>
+                    {kpi.title}
+                  </Text>
+                  {kpi.subtitle ? (
+                    <Text style={{ fontSize: 10, color: '#64748b', marginTop: 2 }} numberOfLines={1}>
+                      {kpi.subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {execDashboard && (execDashboard.target_indicators?.length || 0) > 0 && (
+          <Card style={styles.taskSummaryCard}>
+            <View style={styles.taskSummaryHeader}>
+              <Text style={styles.taskSummaryTitle}>
+                Target dan Capaian {execDashboard.target_year || 2027}
+              </Text>
+            </View>
+            <View
+              style={{
+                flexDirection: 'row',
+                borderBottomWidth: 1.5,
+                borderBottomColor: '#e2e8f0',
+                paddingBottom: 6,
+                marginBottom: 4,
+              }}
+            >
+              <Text style={{ flex: 2.2, fontSize: 11, fontWeight: '700', color: '#0d7a6f' }}>Indikator</Text>
+              <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: '#0d7a6f', textAlign: 'right' }}>
+                {execDashboard.baseline_year || 2025}
+              </Text>
+              <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: '#0d7a6f', textAlign: 'right' }}>
+                Target
+              </Text>
+              <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: '#0d7a6f', textAlign: 'right' }}>
+                Aktual
+              </Text>
+            </View>
+            {(execDashboard.target_indicators || []).map((ind) => (
+              <View
+                key={ind.id}
+                style={{
+                  flexDirection: 'row',
+                  paddingVertical: 7,
+                  borderBottomWidth: 1,
+                  borderBottomColor: '#f1f5f9',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ flex: 2.2, fontSize: 12, fontWeight: '600', color: '#0f172a' }} numberOfLines={1}>
+                  {ind.indicator_name}
+                </Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: '#334155', textAlign: 'right' }}>
+                  {ind.baseline_value}
+                </Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: '#1d4ed8', textAlign: 'right' }}>
+                  {ind.target_value}
+                </Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '700', color: '#0d9488', textAlign: 'right' }}>
+                  {ind.actual_value}
+                </Text>
+              </View>
+            ))}
+          </Card>
+        )}
+
+        {/* IDD Executive Summary per Bidang (%) — 3-Color Stacked Progress (Selesai / Berjalan / Terlambat) */}
+        {execDashboard && execDashboard.bidang_summary.length > 0 && (
+          <Card style={[styles.taskSummaryCard, { borderTopWidth: 4, borderTopColor: primaryColor }]}>
+            <View style={styles.taskSummaryHeader}>
+              <Text style={styles.taskSummaryTitle}>Progres Tugas per Bidang</Text>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#0d7a6f' }}>
+                {execDashboard.overall.progress_percent}% selesai ({execDashboard.overall.completed_tasks}/{execDashboard.overall.total_tasks})
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: '#0d9488' }} />
+                <Text style={{ fontSize: 10, color: '#475569' }}>Selesai</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: '#f59e0b' }} />
+                <Text style={{ fontSize: 10, color: '#475569' }}>Berjalan</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: '#dc2626' }} />
+                <Text style={{ fontSize: 10, color: '#475569' }}>Terlambat</Text>
+              </View>
+            </View>
+
+            {execDashboard.bidang_summary.map((b) => {
+              const canExpand = execDashboard.can_drill_down || b.is_own_bidang;
+              const isExpanded = expandedBidangId === b.id;
+              const donePct = b.done_percent ?? b.progress_percent ?? 0;
+              const latePct = b.overdue_percent ?? 0;
+              const progPct = b.in_progress_percent ?? Math.max(0, 100 - donePct - latePct);
+              return (
+                <View
+                  key={b.id}
+                  style={{
+                    borderTopWidth: 1,
+                    borderTopColor: '#f1f5f9',
+                    paddingVertical: 10,
+                  }}
+                >
+                  <TouchableOpacity
+                    activeOpacity={canExpand ? 0.7 : 1}
+                    onPress={() => {
+                      if (!canExpand) return;
+                      setExpandedBidangId(isExpanded ? null : b.id);
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>
+                          {b.name}
+                        </Text>
+                        {b.is_own_bidang && (
+                          <View style={{ marginLeft: 6, backgroundColor: `${primaryColor}18`, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                            <Text style={{ fontSize: 10, fontWeight: '700', color: primaryColor }}>Bidang Anda</Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#0d9488' }}>{donePct}%</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#d97706' }}>{progPct}%</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#dc2626' }}>{latePct}%</Text>
+                        {canExpand && (
+                          <Ionicons
+                            name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                            size={16}
+                            color="#64748b"
+                          />
+                        )}
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', height: 8, borderRadius: 4, backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                      {donePct > 0 && <View style={{ height: '100%', width: `${donePct}%`, backgroundColor: '#0d9488' }} />}
+                      {progPct > 0 && <View style={{ height: '100%', width: `${progPct}%`, backgroundColor: '#f59e0b' }} />}
+                      {latePct > 0 && <View style={{ height: '100%', width: `${latePct}%`, backgroundColor: '#dc2626' }} />}
+                    </View>
+                    <Text style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                      {b.total_bagian} Bagian • {b.completed_tasks}/{b.total_tasks} Tugas Selesai
+                    </Text>
+                  </TouchableOpacity>
+
+                  {isExpanded && b.bagian_list.length > 0 && (
+                    <View style={{ marginTop: 8, paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: `${primaryColor}40`, gap: 6 }}>
+                      {b.bagian_list.map((bg) => (
+                        <TouchableOpacity
+                          key={bg.id}
+                          style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            backgroundColor: '#f8fafc',
+                            paddingHorizontal: 10,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                          }}
+                          onPress={() =>
+                            navigation.navigate('ProjectDetail', {
+                              projectId: bg.id,
+                              title: bg.title,
+                            })
+                          }
+                        >
+                          <View style={{ flex: 1, marginRight: 8 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '600', color: '#1e293b' }} numberOfLines={1}>
+                              {bg.title}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: '#64748b' }}>
+                              {bg.completed_tasks}/{bg.total_tasks} Tugas
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: primaryColor }}>
+                              {bg.progress_percent}%
+                            </Text>
+                            <Ionicons name="chevron-forward" size={14} color="#94a3b8" />
+                          </View>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+            {execDashboard.highest_overdue_bidang && execDashboard.highest_overdue_bidang.overdue_percent > 0 && (
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#dc2626', marginTop: 8 }}>
+                Perhatian: {execDashboard.highest_overdue_bidang.name} memiliki proporsi terlambat tertinggi ({execDashboard.highest_overdue_bidang.overdue_percent}%).
+              </Text>
+            )}
+          </Card>
+        )}
+
+        {/* Riwayat Agenda & Keputusan (Pengganti Arahan Pimpinan sesuai ketetapan NAPINDO) */}
+        {(agendas.length > 0 || canAddAgenda) && (
+          <Card style={styles.taskSummaryCard}>
+            <View style={styles.taskSummaryHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Ionicons name="document-text-outline" size={18} color={primaryColor} />
+                <Text style={styles.taskSummaryTitle}>Riwayat Agenda & Keputusan</Text>
+              </View>
+              {canAddAgenda && (
+                <TouchableOpacity
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: primaryColor,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 8,
+                    gap: 4,
+                  }}
+                  onPress={() => setShowAgendaModal(true)}
+                >
+                  <Ionicons name="add" size={15} color="#ffffff" />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#ffffff' }}>Tambah</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {agendas.length === 0 ? (
+              <Text style={{ fontSize: 12, color: '#64748b', marginTop: 4 }}>
+                Belum ada riwayat agenda dan keputusan yang dicatat.
+              </Text>
+            ) : (
+              agendas.slice(0, 5).map((item) => (
+                <View
+                  key={item.id}
+                  style={{
+                    borderTopWidth: 1,
+                    borderTopColor: '#f1f5f9',
+                    paddingTop: 10,
+                    marginTop: 8,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: primaryColor }}>
+                      {item.agenda_date || '-'}{item.bidang_name ? ` • ${item.bidang_name}` : ''}
+                    </Text>
+                    {canAddAgenda && (
+                      <TouchableOpacity onPress={() => handleDeleteAgenda(item)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Ionicons name="trash-outline" size={15} color="#ef4444" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>
+                    {item.title}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: '#475569', marginTop: 3, lineHeight: 17 }}>
+                    {item.decision_text}
+                  </Text>
+                </View>
+              ))
+            )}
+          </Card>
+        )}
+
         {/* Task Status Overview + Web Portal Shortcut */}
         <Card style={styles.taskSummaryCard}>
           <View style={styles.taskSummaryHeader}>
@@ -416,6 +775,18 @@ export const DashboardScreen = () => {
             </Text>
           </TouchableOpacity>
 
+          {showUserRoleShortcut && (
+            <TouchableOpacity
+              style={styles.shortcutItem}
+              onPress={() => navigation.navigate('UserRoleManagement')}
+            >
+              <View style={[styles.shortcutIcon, { backgroundColor: '#e0e7ff' }]}>
+                <Ionicons name="people-outline" size={24} color="#4338ca" />
+              </View>
+              <Text style={styles.shortcutLabel}>User & Role</Text>
+            </TouchableOpacity>
+          )}
+
           {settings.show_attendance !== false && (
             <TouchableOpacity
               style={styles.shortcutItem}
@@ -466,6 +837,20 @@ export const DashboardScreen = () => {
                 </Text>
               </View>
               <Text style={styles.taskTitle}>{task.title}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, marginBottom: 4 }}>
+                <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                  <View
+                    style={{
+                      height: '100%',
+                      width: `${Math.min(100, Math.max(0, task.progress_percent ?? 0))}%`,
+                      backgroundColor: primaryColor,
+                    }}
+                  />
+                </View>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: primaryColor }}>
+                  {task.progress_percent ?? 0}%
+                </Text>
+              </View>
               <View style={styles.taskFooterBetween}>
                 <View style={styles.taskFooter}>
                   <Ionicons name="person-circle-outline" size={15} color="#64748b" />
@@ -484,9 +869,9 @@ export const DashboardScreen = () => {
           ))
         )}
 
-        {/* Projects Preview */}
+        {/* Projects / Bagian Preview */}
         <View style={[styles.sectionHeader, { marginTop: 12 }]}>
-          <Text style={styles.sectionTitle}>Project Berjalan</Text>
+          <Text style={styles.sectionTitle}>{projectLabels.singular} Berjalan</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Projects')}>
             <Text style={[styles.seeAllText, { color: primaryColor }]}>Lihat Semua</Text>
           </TouchableOpacity>
@@ -543,6 +928,133 @@ export const DashboardScreen = () => {
           ))
         )}
       </ScrollView>
+
+      {/* Modal Tambah Riwayat Agenda & Keputusan */}
+      <Modal
+        visible={showAgendaModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowAgendaModal(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: 16,
+              padding: 18,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a' }}>
+                Tambah Agenda & Keputusan
+              </Text>
+              <TouchableOpacity onPress={() => setShowAgendaModal(false)}>
+                <Ionicons name="close" size={22} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
+              Tanggal Agenda (YYYY-MM-DD)
+            </Text>
+            <TextInput
+              value={agendaDate}
+              onChangeText={setAgendaDate}
+              placeholder="2026-12-18"
+              style={{
+                borderWidth: 1,
+                borderColor: '#cbd5e1',
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                fontSize: 14,
+                marginBottom: 12,
+                color: '#0f172a',
+              }}
+            />
+
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
+              Judul Agenda / Rapat
+            </Text>
+            <TextInput
+              value={agendaTitle}
+              onChangeText={setAgendaTitle}
+              placeholder="Contoh: Rapat Koordinasi Persiapan IDD"
+              style={{
+                borderWidth: 1,
+                borderColor: '#cbd5e1',
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                fontSize: 14,
+                marginBottom: 12,
+                color: '#0f172a',
+              }}
+            />
+
+            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
+              Ringkasan Keputusan / Tindak Lanjut
+            </Text>
+            <TextInput
+              value={decisionSummary}
+              onChangeText={setDecisionSummary}
+              placeholder="Tuliskan hasil keputusan yang ditetapkan..."
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+              style={{
+                borderWidth: 1,
+                borderColor: '#cbd5e1',
+                borderRadius: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                fontSize: 14,
+                minHeight: 90,
+                marginBottom: 16,
+                color: '#0f172a',
+              }}
+            />
+
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => setShowAgendaModal(false)}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: 10,
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  alignItems: 'center',
+                }}
+              >
+                <Text style={{ fontWeight: '700', color: '#475569' }}>Batal</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={savingAgenda}
+                onPress={handleSaveAgenda}
+                style={{
+                  flex: 1,
+                  paddingVertical: 12,
+                  borderRadius: 10,
+                  backgroundColor: primaryColor,
+                  alignItems: 'center',
+                  opacity: savingAgenda ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ fontWeight: '700', color: '#ffffff' }}>
+                  {savingAgenda ? 'Menyimpan...' : 'Simpan'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };

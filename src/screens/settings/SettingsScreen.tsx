@@ -1238,6 +1238,33 @@ export const SettingsScreen = () => {
 
               <View style={[styles.divider, { marginVertical: 10, marginHorizontal: 0 }]} />
 
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  paddingVertical: 10,
+                  paddingHorizontal: 12,
+                  borderRadius: 10,
+                  backgroundColor: `${primaryColor}12`,
+                  marginBottom: 10,
+                }}
+                onPress={() => navigation.navigate('UserRoleManagement')}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <Ionicons name="people-outline" size={20} color={primaryColor} />
+                  <View>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>
+                      Manajemen User, Role & Lintas-Kabag
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#64748b' }}>
+                      Kelola Pimpinan, Kabid, Kabag, Anggota & akses
+                    </Text>
+                  </View>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={primaryColor} />
+              </TouchableOpacity>
+
               <View style={styles.modularRow}>
                 <Text style={styles.modularLabel}>Tampilkan Modul Todo (show_todo)</Text>
                 <Switch

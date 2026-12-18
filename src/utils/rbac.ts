@@ -83,5 +83,112 @@ export function canWriteInProject(user?: Partial<User> | null): boolean {
 
 export function canManageChecklistItem(user?: Partial<User> | null): boolean {
   if (!user) return false;
-  return isAdminOrSuperAdmin(user) || isPicRole(user);
+  return isAdminOrSuperAdmin(user) || isPicRole(user) || isKabidRole(user) || isKabagRole(user);
+}
+
+// ===== IDD / NAPINDO 7-Role Hierarchy =====
+export type IddRoleCategory =
+  | 'super_admin'
+  | 'admin_aplikasi'
+  | 'pimpinan_khusus'
+  | 'pimpinan'
+  | 'kabid'
+  | 'kabag'
+  | 'anggota';
+
+function getRoleCandidates(user?: Partial<User> | null): string[] {
+  if (!user) return [];
+  return [user.role_title, user.role, user.job_title, user.user_type]
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
+}
+
+export function isSuperAdminRole(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  if (user.is_admin === true || (user.is_admin as any) === 1 || (user.is_admin as any) === '1') {
+    return true;
+  }
+  const c = getRoleCandidates(user);
+  return c.some((s) => /super\s*[-_]*\s*admin|napindo/i.test(s));
+}
+
+export function isPimpinanKhusus(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  const c = getRoleCandidates(user);
+  return c.some(
+    (s) =>
+      (s.includes('pimpinan') && s.includes('kabid')) ||
+      s.includes('wakil 2') ||
+      s.includes('wakil secretariat 2') ||
+      s.includes('wakil sekretariat 2')
+  );
+}
+
+export function isPimpinanRole(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  if (isPimpinanKhusus(user)) return true;
+  const c = getRoleCandidates(user);
+  return c.some(
+    (s) =>
+      s.includes('pimpinan') ||
+      s.includes('dg pothan') ||
+      s.includes('kepala secretariat') ||
+      s.includes('kepala sekretariat') ||
+      s.includes('wakil secretariat') ||
+      s.includes('wakil sekretariat')
+  );
+}
+
+export function isKabidRole(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  const c = getRoleCandidates(user);
+  return c.some((s) => /\bkabid\b|kepala\s+bidang/i.test(s));
+}
+
+export function isKabagRole(user?: Partial<User> | null): boolean {
+  if (!user) return false;
+  const c = getRoleCandidates(user);
+  return c.some((s) => /\bkabag\b|kepala\s+bagian/i.test(s));
+}
+
+export function getIddRoleCategory(user?: Partial<User> | null): IddRoleCategory {
+  if (!user) return 'anggota';
+  if (isSuperAdminRole(user)) return 'super_admin';
+  if (isAdminOrSuperAdmin(user)) return 'admin_aplikasi';
+  if (isPimpinanKhusus(user)) return 'pimpinan_khusus';
+  if (isPimpinanRole(user)) return 'pimpinan';
+  if (isKabidRole(user)) return 'kabid';
+  if (isKabagRole(user)) return 'kabag';
+  return 'anggota';
+}
+
+export function canViewExecutiveDashboard(user?: Partial<User> | null): boolean {
+  const cat = getIddRoleCategory(user);
+  return (
+    cat === 'super_admin' ||
+    cat === 'admin_aplikasi' ||
+    cat === 'pimpinan_khusus' ||
+    cat === 'pimpinan' ||
+    cat === 'kabid'
+  );
+}
+
+export function canManageUsersOrRoles(user?: Partial<User> | null): boolean {
+  const cat = getIddRoleCategory(user);
+  return (
+    cat === 'super_admin' ||
+    cat === 'admin_aplikasi' ||
+    cat === 'kabid' ||
+    cat === 'kabag'
+  );
+}
+
+export function canManageAgendaDecisions(user?: Partial<User> | null): boolean {
+  const cat = getIddRoleCategory(user);
+  return (
+    cat === 'super_admin' ||
+    cat === 'admin_aplikasi' ||
+    cat === 'pimpinan_khusus' ||
+    cat === 'pimpinan'
+  );
 }

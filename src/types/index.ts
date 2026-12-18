@@ -95,6 +95,8 @@ export interface Project {
   total_tasks: number;
   completed_tasks: number;
   progress: number;
+  is_assigned?: boolean;
+  can_edit?: boolean;
   price?: number;
   members?: Array<{
     id: number;
@@ -141,6 +143,7 @@ export interface Task {
   deadline?: string | null;
   start_date?: string | null;
   points: number;
+  progress_percent?: number;
   status: 'to_do' | 'in_progress' | 'done';
   status_id: number;
   status_title: string;
@@ -380,10 +383,157 @@ export interface DirectMessageItem {
   created_at: string | null;
 }
 
+// IDD / NAPINDO Executive Dashboard, Agenda Decisions & User/Role Management
+export interface IddKpiCardItem {
+  id: number;
+  period_year: number;
+  title: string;
+  value_display: string;
+  subtitle: string;
+}
+
+export interface IddTargetIndicatorItem {
+  id: number;
+  indicator_name: string;
+  baseline_year: number;
+  baseline_value: string;
+  target_year: number;
+  target_value: string;
+  actual_value: string;
+}
+
+export interface AgendaDecisionItem {
+  id: number;
+  agenda_date: string | null;
+  title: string;
+  agenda_summary?: string;
+  decision_text: string;
+  urgency_level?: '24_hours' | '7_days' | 'escalation';
+  pic_label?: string | null;
+  due_date?: string | null;
+  client_id: number;
+  bidang_name: string | null;
+  project_id?: number;
+  status: 'open' | 'in_progress' | 'decided' | 'completed';
+  created_by: number;
+  creator_name: string;
+  created_at: string | null;
+}
+
+export interface BidangSummaryItem {
+  id: number;
+  name: string;
+  owner_name?: string | null;
+  total_bagian: number;
+  total_tasks: number;
+  completed_tasks: number;
+  in_progress_tasks?: number;
+  overdue_tasks?: number;
+  done_percent?: number;
+  in_progress_percent?: number;
+  overdue_percent?: number;
+  progress_percent: number;
+  is_own_bidang: boolean;
+  bagian_list: Array<{
+    id: number;
+    title: string;
+    total_tasks: number;
+    completed_tasks: number;
+    progress_percent: number;
+  }>;
+}
+
+export interface ExecutiveDashboardData {
+  role_category: string;
+  can_drill_down: boolean;
+  can_manage_agenda: boolean;
+  baseline_year?: number;
+  target_year?: number;
+  kpi_cards?: IddKpiCardItem[];
+  target_indicators?: IddTargetIndicatorItem[];
+  highest_overdue_bidang?: { name: string; overdue_percent: number } | null;
+  overall: {
+    total_bidang: number;
+    total_bagian: number;
+    total_tasks: number;
+    completed_tasks: number;
+    progress_percent: number;
+  };
+  bidang_summary: BidangSummaryItem[];
+  agenda_decisions: AgendaDecisionItem[];
+}
+
+export interface IddRoleItem {
+  id: number;
+  title: string;
+  user_count: number;
+}
+
+export interface IddUserItem {
+  id: number;
+  first_name: string;
+  last_name: string;
+  name: string;
+  email: string;
+  user_type: string;
+  is_admin: boolean;
+  role_id: number;
+  role_title: string;
+  client_id: number;
+  job_title: string;
+  status: string;
+  avatar: string | null;
+}
+
+export interface KabagVisibilityItem {
+  id: number;
+  viewer_user_id: number;
+  viewer_name: string;
+  target_project_id: number;
+  target_project_title: string;
+  can_edit?: boolean;
+}
+
+export interface ClientItem {
+  id: number;
+  name: string;
+  address?: string | null;
+  city?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  owner_id: number;
+  owner_name?: string | null;
+  owner_avatar?: string | null;
+  total_projects: number;
+  open_projects?: number;
+  total_tasks: number;
+  completed_tasks: number;
+  progress: number;
+  is_assigned: boolean;
+  can_edit: boolean;
+}
+
+export interface ClientDetail extends ClientItem {
+  projects: Array<{
+    id: number;
+    title: string;
+    status: string;
+    status_title: string;
+    start_date?: string | null;
+    deadline?: string | null;
+    total_tasks: number;
+    completed_tasks: number;
+    progress: number;
+    is_assigned: boolean;
+    can_edit: boolean;
+  }>;
+}
+
 // Navigation Param Lists
 export type RootStackParamList = {
   Auth: undefined;
   Main: undefined;
+  ClientDetail: { clientId: number; title: string };
   ProjectDetail: { projectId: number; title: string };
   TaskDetail: { taskId: number };
   AttendanceHistory: undefined;
@@ -398,11 +548,13 @@ export type RootStackParamList = {
     otherUserAvatar?: string | null;
     otherUserOnline?: boolean;
   };
+  UserRoleManagement: undefined;
 };
 
 export type BottomTabParamList = {
   Dashboard: undefined;
   ClockIn: undefined;
+  Clients: undefined;
   Projects: undefined;
   Tasks: undefined;
   Messages: undefined;

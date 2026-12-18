@@ -425,6 +425,50 @@ export const api = {
     }),
   markDirectThreadRead: (threadId: number) =>
     apiClient.patch(`/messages/${threadId}/read`),
+
+  // ===== IDD / NAPINDO Executive Dashboard, Agenda Decisions, Progress % & User/Role Management =====
+  getExecutiveDashboard: () => apiClient.get('/idd/executive-dashboard'),
+  getAgendaDecisions: (limit = 30) =>
+    apiClient.get('/idd/agenda-decisions', { params: { limit } }),
+  createAgendaDecision: (payload: {
+    agenda_date: string;
+    title: string;
+    agenda_summary?: string;
+    decision_text: string;
+    client_id?: number;
+    project_id?: number;
+    status?: 'open' | 'in_progress' | 'decided' | 'completed';
+  }) => apiClient.post('/idd/agenda-decisions', payload),
+  deleteAgendaDecision: (id: number) =>
+    apiClient.delete(`/idd/agenda-decisions/${id}`),
+  updateTaskProgress: (taskId: number, progress_percent: number) =>
+    apiClient.patch(`/idd/tasks/${taskId}/progress`, { progress_percent }),
+  getIddRoles: () => apiClient.get('/idd/roles'),
+  createIddRole: (title: string) => apiClient.post('/idd/roles', { title }),
+  getIddUsers: (search?: string) =>
+    apiClient.get('/idd/users', { params: search ? { search } : undefined }),
+  createIddUser: (payload: {
+    first_name: string;
+    last_name?: string;
+    email: string;
+    password: string;
+    role_id: number;
+    client_id?: number;
+    job_title?: string;
+  }) => apiClient.post('/idd/users', payload),
+  updateIddUserRole: (
+    userId: number,
+    payload: { role_id: number; client_id?: number; job_title?: string }
+  ) => apiClient.patch(`/idd/users/${userId}/role`, payload),
+  getKabagVisibility: () => apiClient.get('/idd/kabag-visibility'),
+  addKabagVisibility: (viewer_user_id: number, target_project_id: number) =>
+    apiClient.post('/idd/kabag-visibility', { viewer_user_id, target_project_id }),
+  removeKabagVisibility: (id: number) =>
+    apiClient.delete(`/idd/kabag-visibility/${id}`),
+
+  // Clients / Bidang (with is_assigned priority & can_edit RBAC)
+  getClients: () => apiClient.get('/clients'),
+  getClientById: (id: number) => apiClient.get(`/clients/${id}`),
 };
 
 export default api;

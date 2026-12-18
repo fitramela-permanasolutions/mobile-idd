@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DashboardScreen } from '../screens/dashboard/DashboardScreen';
 import { ClockInScreen } from '../screens/attendance/ClockInScreen';
+import { ClientsScreen } from '../screens/clients/ClientsScreen';
 import { ProjectsScreen } from '../screens/projects/ProjectsScreen';
 import { TasksScreen } from '../screens/tasks/TasksScreen';
 import { FilesScreen } from '../screens/files/FilesScreen';
@@ -53,6 +54,9 @@ export const TabNavigator = () => {
             case 'ClockIn':
               iconName = focused ? 'finger-print' : 'finger-print-outline';
               break;
+            case 'Clients':
+              iconName = focused ? 'business' : 'business-outline';
+              break;
             case 'Projects':
               iconName = focused ? 'briefcase' : 'briefcase-outline';
               break;
@@ -88,6 +92,11 @@ export const TabNavigator = () => {
           options={{ tabBarLabel: 'Presensi' }}
         />
       )}
+      <Tab.Screen
+        name="Clients"
+        component={ClientsScreen}
+        options={{ tabBarLabel: projectLabels.clientSingular }}
+      />
       <Tab.Screen
         name="Projects"
         component={ProjectsScreen}

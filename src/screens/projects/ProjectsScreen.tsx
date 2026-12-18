@@ -127,7 +127,10 @@ export const ProjectsScreen = () => {
           }
           renderItem={({ item }) => (
             <Card
-              style={styles.projectCard}
+              style={[
+                styles.projectCard,
+                item.is_assigned && { borderLeftWidth: 4, borderLeftColor: primaryColor },
+              ]}
               onPress={() =>
                 navigation.navigate('ProjectDetail', {
                   projectId: item.id,
@@ -137,10 +140,17 @@ export const ProjectsScreen = () => {
               onLongPress={() => setSelectedProject(item)}
             >
               <View style={styles.cardHeader}>
-                <Badge
-                  label={item.status_title || item.status}
-                  color={getStatusColor(item.status)}
-                />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Badge
+                    label={item.status_title || item.status}
+                    color={getStatusColor(item.status)}
+                  />
+                  {item.can_edit === false ? (
+                    <Badge label="View-Only" color="#64748b" />
+                  ) : item.is_assigned ? (
+                    <Badge label="Utama" color={primaryColor} />
+                  ) : null}
+                </View>
                 <Text style={styles.clientText}>{item.client_name}</Text>
               </View>
 

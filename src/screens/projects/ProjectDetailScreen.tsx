@@ -44,11 +44,11 @@ export const ProjectDetailScreen = () => {
   const { user } = useAuthStore();
   const primaryColor = settings.primary_color || '#00628d';
   const projectLabels = getProjectLabels(settings);
-  const canWrite = canWriteInProject(user);
-  const canManageProject = isAdminOrSuperAdmin(user) || isPicRole(user);
+  const [project, setProject] = useState<Project | null>(null);
+  const canWrite = canWriteInProject(user) && (project?.can_edit !== false);
+  const canManageProject = (isAdminOrSuperAdmin(user) || isPicRole(user)) && (project?.can_edit !== false);
   const isClient = isClientRole(user);
 
-  const [project, setProject] = useState<Project | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [onlyMyTasks, setOnlyMyTasks] = useState(false);
   const [comments, setComments] = useState<any[]>([]);

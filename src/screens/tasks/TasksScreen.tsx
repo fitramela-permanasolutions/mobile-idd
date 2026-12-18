@@ -227,6 +227,22 @@ export const TasksScreen = () => {
                         <Text style={styles.kanbanProjectTitle}>{task.project_title}</Text>
                         <Text style={styles.kanbanTaskTitle}>{task.title}</Text>
 
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                          <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                            <View
+                              style={{
+                                height: '100%',
+                                width: `${Math.min(100, Math.max(0, task.progress_percent ?? 0))}%`,
+                                backgroundColor: primaryColor,
+                                borderRadius: 3,
+                              }}
+                            />
+                          </View>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: primaryColor }}>
+                            {task.progress_percent ?? 0}%
+                          </Text>
+                        </View>
+
                         <View style={styles.kanbanFooter}>
                           <View style={styles.kanbanAssignee}>
                             <View style={[styles.smallAvatar, { backgroundColor: primaryColor }]}>
@@ -284,6 +300,22 @@ export const TasksScreen = () => {
               </View>
 
               <Text style={styles.listTitle}>{item.title}</Text>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, marginBottom: 4 }}>
+                <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
+                  <View
+                    style={{
+                      height: '100%',
+                      width: `${Math.min(100, Math.max(0, item.progress_percent ?? 0))}%`,
+                      backgroundColor: primaryColor,
+                      borderRadius: 3,
+                    }}
+                  />
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: primaryColor }}>
+                  {item.progress_percent ?? 0}%
+                </Text>
+              </View>
 
               <View style={styles.listFooter}>
                 <View style={styles.assigneeGroup}>

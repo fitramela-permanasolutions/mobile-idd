@@ -136,6 +136,19 @@ export const TaskDetailScreen = () => {
     }
   };
 
+  const handleUpdateProgress = async (pct: number) => {
+    if (!canWrite) return;
+    setIsUpdating(true);
+    try {
+      await api.updateTaskProgress(taskId, pct);
+      await fetchTask();
+    } catch (err: any) {
+      Alert.alert('Gagal', getFriendlyErrorMessage(err, 'Tidak dapat memperbarui persentase progres.'));
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   const handleToggleChecklist = async (item: ChecklistItem) => {
     if (!canWrite) return;
     try {
@@ -450,11 +463,61 @@ export const TaskDetailScreen = () => {
               </View>
 
               <View style={styles.metaCol}>
-                <Text style={styles.metaLabel}>POIN ESTIMASI</Text>
-                <Text style={styles.metaValue}>{task?.points || 1} Poin</Text>
+                <Text style={styles.metaLabel}>PROGRESS PENGERJAAN</Text>
+                <Text style={[styles.metaValue, { color: primaryColor, fontWeight: '800' }]}>
+                  {task?.progress_percent ?? 0}%
+                </Text>
               </View>
             </View>
           </View>
+        </Card>
+
+        {/* Progress Percentage Card (%) */}
+        <Card style={styles.statusCard}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={styles.sectionTitle}>Progress Pengerjaan (%)</Text>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: primaryColor }}>
+              {task?.progress_percent ?? 0}%
+            </Text>
+          </View>
+          <View style={{ height: 10, borderRadius: 5, backgroundColor: '#e2e8f0', overflow: 'hidden', marginBottom: 12 }}>
+            <View
+              style={{
+                height: '100%',
+                width: `${Math.min(100, Math.max(0, task?.progress_percent ?? 0))}%`,
+                backgroundColor: primaryColor,
+                borderRadius: 5,
+              }}
+            />
+          </View>
+          {canWrite && (
+            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+              {[0, 25, 50, 75, 100].map((pct) => {
+                const active = (task?.progress_percent ?? 0) === pct;
+                return (
+                  <TouchableOpacity
+                    key={pct}
+                    disabled={isUpdating}
+                    onPress={() => handleUpdateProgress(pct)}
+                    style={{
+                      flex: 1,
+                      minWidth: 52,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      borderWidth: 1,
+                      borderColor: active ? primaryColor : '#cbd5e1',
+                      backgroundColor: active ? primaryColor : '#f8fafc',
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#ffffff' : '#334155' }}>
+                      {pct}%
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
         </Card>
 
         {/* Change Status Card */}

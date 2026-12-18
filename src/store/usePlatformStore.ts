@@ -224,17 +224,23 @@ async function normalizeMediaUrls(
 export function getProjectLabels(settings?: Partial<PlatformSettings> | null) {
   const mode = settings?.project_terminology;
   if (mode === 'bidang') {
+    // Opsi 1 (Struktur Resmi IDD / NAPINDO):
+    // Client = Bidang (Kabid 1-9), Project = Bagian (Kabag), Task = Tugas (%)
     return {
-      singular: 'Bidang',
-      plural: 'Bidang',
-      lower: 'bidang',
-      taskSingular: 'Bagian',
-      taskPlural: 'Bagian',
-      taskLower: 'bagian',
+      clientSingular: 'Bidang',
+      clientPlural: 'Bidang',
+      singular: 'Bagian',
+      plural: 'Bagian',
+      lower: 'bagian',
+      taskSingular: 'Tugas',
+      taskPlural: 'Tugas',
+      taskLower: 'tugas',
     };
   }
   const isDept = mode === 'department';
   return {
+    clientSingular: 'Client',
+    clientPlural: 'Clients',
     singular: isDept ? 'Departemen' : 'Project',
     plural: isDept ? 'Departemen' : 'Projects',
     lower: isDept ? 'departemen' : 'project',
